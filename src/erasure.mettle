@@ -1,0 +1,6 @@
+// erasure: erasure coding for Mettle, written in pure Mettle.
+//
+//   import "erasure/erasure";
+//
+// All exported names start with erasure_, Erasure or ERASURE_.
+// See PLAN.md for the module layout. Modules are added here as they land.
