@@ -1,0 +1,110 @@
+// GF(2^8) arithmetic, matrices and the multiply kernels.
+import "erasure/erasure";
+import "tutil";
+import "std/mem";
+
+fn check_field() {
+  erasure_gf8_init();
+  // Values from the Backblaze and klauspost test suites.
+  t_eq("mul 3 4", (int64)erasure_gf8_mul(3, 4), 12);
+  t_eq("mul 7 7", (int64)erasure_gf8_mul(7, 7), 21);
+  t_eq("mul 23 45", (int64)erasure_gf8_mul(23, 45), 41);
+  t_eq("pow 2 2", (int64)erasure_gf8_pow(2, 2), 4);
+  t_eq("pow 5 20", (int64)erasure_gf8_pow(5, 20), 235);
+  t_eq("pow 13 7", (int64)erasure_gf8_pow(13, 7), 43);
+  t_eq("2^8", (int64)erasure_gf8_pow(2, 8), 0x1d);
+  var bad: int32 = 0;
+  for a in 1..256 {
+    if (erasure_gf8_mul((uint8)a, erasure_gf8_inv((uint8)a)) != 1) { bad = bad + 1; }
+    for b in 1..256 {
+      var p: uint8 = erasure_gf8_mul((uint8)a, (uint8)b);
+      if (erasure_gf8_div(p, (uint8)b) != (uint8)a) { bad = bad + 1; }
+      if (erasure_gf8_mul_row((uint8)a)[b] != p) { bad = bad + 1; }
+    }
+  }
+  t_eq("field identities", (int64)bad, 0);
+}
+
+fn check_matrix() {
+  // Inverse times matrix is the identity, for random invertible matrices.
+  for trial in 0..50 {
+    var n: int32 = (int32)t_below(12) + 1;
+    var m: uint8* = (uint8*)malloc((int64)n * n);
+    var inv: uint8* = (uint8*)malloc((int64)n * n);
+    var prod: uint8* = (uint8*)malloc((int64)n * n);
+    t_fill(m, (int64)n * n);
+    for i in 0..((int64)n * n) { inv[i] = m[i]; }
+    if (erasure_gf8_mat_invert(inv, n) == ERASURE_OK) {
+      erasure_gf8_mat_mul(m, inv, prod, n, n, n);
+      var ok: bool = true;
+      for i in 0..n {
+        for j in 0..n {
+          var want: uint8 = 0;
+          if (i == j) { want = 1; }
+          if (prod[(int64)i * n + j] != want) { ok = false; }
+        }
+      }
+      t_ok("invert", ok);
+    }
+    free(m); free(inv); free(prod);
+  }
+  // A singular matrix is refused.
+  var s: uint8[4] = [1, 2, 1, 2];
+  t_eq("singular", (int64)erasure_gf8_mat_invert(&s[0], 2), (int64)ERASURE_E_ARG);
+  // Vandermonde 4+2 matches klauspost/reedsolomon's buildMatrix(4, 6).
+  var v: uint8* = (uint8*)malloc(24);
+  erasure_gf8_vandermonde(v, 4, 2);
+  var want: uint8[8] = [27, 28, 18, 20, 28, 27, 20, 18];
+  var ok2: bool = true;
+  for i in 0..8 { if (v[16 + i] != want[i]) { ok2 = false; } }
+  t_ok("vandermonde 4+2 parity rows", ok2);
+  free(v);
+}
+
+fn check_kernels() {
+  var best: int32 = erasure_simd_best();
+  println("best kernel: {erasure_simd_name(best)}");
+  for trial in 0..60 {
+    var rows: int32 = (int32)t_below(9) + 1;
+    var cols: int32 = (int32)t_below(20) + 1;
+    var n: int64 = t_below(40000) + 1;
+    var off: int64 = t_below(64);
+    var coef: uint8* = (uint8*)malloc((int64)rows * cols);
+    t_fill(coef, (int64)rows * cols);
+    var p: ErasureGf8Plan;
+    t_eq("plan init", (int64)erasure_gf8_plan_init(&p, coef, rows, cols), 0);
+    var srcs: uint8** = (uint8**)malloc((int64)cols * 8);
+    for j in 0..cols { srcs[j] = (uint8*)malloc(off + n); t_fill(srcs[j], off + n); }
+    var ref: uint8** = (uint8**)malloc((int64)rows * 8);
+    var got: uint8** = (uint8**)malloc((int64)rows * 8);
+    for o in 0..rows { ref[o] = (uint8*)malloc(off + n); got[o] = (uint8*)malloc(off + n); }
+    erasure_simd_set(ERASURE_SIMD_NONE);
+    erasure_gf8_plan_apply(&p, srcs, ref, off, n);
+    for level in 1..(best + 1) {
+      erasure_simd_set(level);
+      for o in 0..rows { for i in 0..(off + n) { got[o][i] = 0; } }
+      erasure_gf8_plan_apply(&p, srcs, got, off, n);
+      var ok: bool = true;
+      for o in 0..rows { if (!t_same(ref[o] + off, got[o] + off, n)) { ok = false; } }
+      t_ok("kernel {erasure_simd_name(level)} rows={rows} cols={cols} n={n}", ok);
+    }
+    // Spot check the portable path against direct field math.
+    var i: int64 = t_below(n);
+    var o: int32 = (int32)t_below((int64)rows);
+    var s: uint8 = 0;
+    for j in 0..cols { s = s ^ erasure_gf8_mul(coef[(int64)o * cols + j], srcs[j][off + i]); }
+    t_eq("portable value", (int64)ref[o][off + i], (int64)s);
+    for j in 0..cols { free(srcs[j]); }
+    for o2 in 0..rows { free(ref[o2]); free(got[o2]); }
+    free(srcs); free(ref); free(got); free(coef);
+    erasure_gf8_plan_free(&p);
+  }
+  erasure_simd_set(best);
+}
+
+fn main() -> int32 {
+  check_field();
+  check_matrix();
+  check_kernels();
+  return t_done("gf8");
+}

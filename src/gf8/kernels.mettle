@@ -1,0 +1,420 @@
+// Vector kernels for x86-64: AVX2 split-table multiply (the PSHUFB method
+// from Intel ISA-L) and AVX2 + GFNI affine multiply (as in klauspost's
+// reedsolomon). Each kernel computes up to 4 outputs in one pass over the
+// sources, so each source byte is loaded once per group of outputs.
+//
+// Table layout for a group of g outputs and k sources: for source j and
+// output o, entry (j * g + o). AVX2 entries are 64 bytes: the low-nibble
+// table twice, then the high-nibble table twice. GFNI entries are 32 bytes:
+// the 8x8 bit matrix for the coefficient, four times.
+//
+// Do not edit by hand: the byte strings were produced with the GNU
+// assembler from the mnemonics shown in the comments.
+
+// dst[o][i] = sum over j of c[j][o] * src[j][i], for i in off..off+n.
+// n is a multiple of 32. Every vector instruction is written as bytes
+// with its mnemonic beside it, because the Mettle assembler lacks it.
+export fn erasure_k_avx2_1(tbls: uint8*, srcs: uint8**, k: int64, dsts: uint8**, off: int64, n: int64, mask: uint8*) {
+  asm {
+    mov r8, {tbls}
+    mov r9, {srcs}
+    mov r10, {k}
+    mov r11, {dsts}
+    mov rax, {off}
+    mov rcx, {n}
+    add rcx, rax
+    mov rdx, {mask}
+    db 0xc5, 0x7e, 0x6f, 0x3a  // vmovdqu ymm15, [rdx]
+  outer:
+    cmp rax, rcx
+    jge done
+    db 0xc4, 0x41, 0x3d, 0xef, 0xc0  // vpxor ymm8, ymm8, ymm8
+    mov rsi, r8
+    xor rdx, rdx
+  inner:
+    mov rdi, [r9 + rdx*8]
+    db 0xc5, 0xfe, 0x6f, 0x04, 0x07  // vmovdqu ymm0, [rdi + rax]
+    db 0xc5, 0xf5, 0x71, 0xd0, 0x04  // vpsrlw ymm1, ymm0, 4
+    db 0xc4, 0xc1, 0x7d, 0xdb, 0xc7  // vpand ymm0, ymm0, ymm15
+    db 0xc4, 0xc1, 0x75, 0xdb, 0xcf  // vpand ymm1, ymm1, ymm15
+    db 0xc5, 0xfe, 0x6f, 0x16  // vmovdqu ymm2, [rsi + 0]
+    db 0xc5, 0xfe, 0x6f, 0x5e, 0x20  // vmovdqu ymm3, [rsi + 32]
+    db 0xc4, 0xe2, 0x6d, 0x00, 0xd0  // vpshufb ymm2, ymm2, ymm0
+    db 0xc4, 0xe2, 0x65, 0x00, 0xd9  // vpshufb ymm3, ymm3, ymm1
+    db 0xc5, 0x3d, 0xef, 0xc2  // vpxor ymm8, ymm8, ymm2
+    db 0xc5, 0x3d, 0xef, 0xc3  // vpxor ymm8, ymm8, ymm3
+    add rsi, 64
+    inc rdx
+    cmp rdx, r10
+    jl inner
+    mov rdi, [r11 + 0]
+    db 0xc5, 0x7e, 0x7f, 0x04, 0x07  // vmovdqu [rdi + rax], ymm8
+    add rax, 32
+    jmp outer
+  done:
+    db 0xc5, 0xf8, 0x77  // vzeroupper
+  }
+}
+
+// dst[o][i] = sum over j of c[j][o] * src[j][i], for i in off..off+n.
+// n is a multiple of 32. Every vector instruction is written as bytes
+// with its mnemonic beside it, because the Mettle assembler lacks it.
+export fn erasure_k_avx2_2(tbls: uint8*, srcs: uint8**, k: int64, dsts: uint8**, off: int64, n: int64, mask: uint8*) {
+  asm {
+    mov r8, {tbls}
+    mov r9, {srcs}
+    mov r10, {k}
+    mov r11, {dsts}
+    mov rax, {off}
+    mov rcx, {n}
+    add rcx, rax
+    mov rdx, {mask}
+    db 0xc5, 0x7e, 0x6f, 0x3a  // vmovdqu ymm15, [rdx]
+  outer:
+    cmp rax, rcx
+    jge done
+    db 0xc4, 0x41, 0x3d, 0xef, 0xc0  // vpxor ymm8, ymm8, ymm8
+    db 0xc4, 0x41, 0x35, 0xef, 0xc9  // vpxor ymm9, ymm9, ymm9
+    mov rsi, r8
+    xor rdx, rdx
+  inner:
+    mov rdi, [r9 + rdx*8]
+    db 0xc5, 0xfe, 0x6f, 0x04, 0x07  // vmovdqu ymm0, [rdi + rax]
+    db 0xc5, 0xf5, 0x71, 0xd0, 0x04  // vpsrlw ymm1, ymm0, 4
+    db 0xc4, 0xc1, 0x7d, 0xdb, 0xc7  // vpand ymm0, ymm0, ymm15
+    db 0xc4, 0xc1, 0x75, 0xdb, 0xcf  // vpand ymm1, ymm1, ymm15
+    db 0xc5, 0xfe, 0x6f, 0x16  // vmovdqu ymm2, [rsi + 0]
+    db 0xc5, 0xfe, 0x6f, 0x5e, 0x20  // vmovdqu ymm3, [rsi + 32]
+    db 0xc4, 0xe2, 0x6d, 0x00, 0xd0  // vpshufb ymm2, ymm2, ymm0
+    db 0xc4, 0xe2, 0x65, 0x00, 0xd9  // vpshufb ymm3, ymm3, ymm1
+    db 0xc5, 0x3d, 0xef, 0xc2  // vpxor ymm8, ymm8, ymm2
+    db 0xc5, 0x3d, 0xef, 0xc3  // vpxor ymm8, ymm8, ymm3
+    db 0xc5, 0xfe, 0x6f, 0x56, 0x40  // vmovdqu ymm2, [rsi + 64]
+    db 0xc5, 0xfe, 0x6f, 0x5e, 0x60  // vmovdqu ymm3, [rsi + 96]
+    db 0xc4, 0xe2, 0x6d, 0x00, 0xd0  // vpshufb ymm2, ymm2, ymm0
+    db 0xc4, 0xe2, 0x65, 0x00, 0xd9  // vpshufb ymm3, ymm3, ymm1
+    db 0xc5, 0x35, 0xef, 0xca  // vpxor ymm9, ymm9, ymm2
+    db 0xc5, 0x35, 0xef, 0xcb  // vpxor ymm9, ymm9, ymm3
+    add rsi, 128
+    inc rdx
+    cmp rdx, r10
+    jl inner
+    mov rdi, [r11 + 0]
+    db 0xc5, 0x7e, 0x7f, 0x04, 0x07  // vmovdqu [rdi + rax], ymm8
+    mov rdi, [r11 + 8]
+    db 0xc5, 0x7e, 0x7f, 0x0c, 0x07  // vmovdqu [rdi + rax], ymm9
+    add rax, 32
+    jmp outer
+  done:
+    db 0xc5, 0xf8, 0x77  // vzeroupper
+  }
+}
+
+// dst[o][i] = sum over j of c[j][o] * src[j][i], for i in off..off+n.
+// n is a multiple of 32. Every vector instruction is written as bytes
+// with its mnemonic beside it, because the Mettle assembler lacks it.
+export fn erasure_k_avx2_3(tbls: uint8*, srcs: uint8**, k: int64, dsts: uint8**, off: int64, n: int64, mask: uint8*) {
+  asm {
+    mov r8, {tbls}
+    mov r9, {srcs}
+    mov r10, {k}
+    mov r11, {dsts}
+    mov rax, {off}
+    mov rcx, {n}
+    add rcx, rax
+    mov rdx, {mask}
+    db 0xc5, 0x7e, 0x6f, 0x3a  // vmovdqu ymm15, [rdx]
+  outer:
+    cmp rax, rcx
+    jge done
+    db 0xc4, 0x41, 0x3d, 0xef, 0xc0  // vpxor ymm8, ymm8, ymm8
+    db 0xc4, 0x41, 0x35, 0xef, 0xc9  // vpxor ymm9, ymm9, ymm9
+    db 0xc4, 0x41, 0x2d, 0xef, 0xd2  // vpxor ymm10, ymm10, ymm10
+    mov rsi, r8
+    xor rdx, rdx
+  inner:
+    mov rdi, [r9 + rdx*8]
+    db 0xc5, 0xfe, 0x6f, 0x04, 0x07  // vmovdqu ymm0, [rdi + rax]
+    db 0xc5, 0xf5, 0x71, 0xd0, 0x04  // vpsrlw ymm1, ymm0, 4
+    db 0xc4, 0xc1, 0x7d, 0xdb, 0xc7  // vpand ymm0, ymm0, ymm15
+    db 0xc4, 0xc1, 0x75, 0xdb, 0xcf  // vpand ymm1, ymm1, ymm15
+    db 0xc5, 0xfe, 0x6f, 0x16  // vmovdqu ymm2, [rsi + 0]
+    db 0xc5, 0xfe, 0x6f, 0x5e, 0x20  // vmovdqu ymm3, [rsi + 32]
+    db 0xc4, 0xe2, 0x6d, 0x00, 0xd0  // vpshufb ymm2, ymm2, ymm0
+    db 0xc4, 0xe2, 0x65, 0x00, 0xd9  // vpshufb ymm3, ymm3, ymm1
+    db 0xc5, 0x3d, 0xef, 0xc2  // vpxor ymm8, ymm8, ymm2
+    db 0xc5, 0x3d, 0xef, 0xc3  // vpxor ymm8, ymm8, ymm3
+    db 0xc5, 0xfe, 0x6f, 0x56, 0x40  // vmovdqu ymm2, [rsi + 64]
+    db 0xc5, 0xfe, 0x6f, 0x5e, 0x60  // vmovdqu ymm3, [rsi + 96]
+    db 0xc4, 0xe2, 0x6d, 0x00, 0xd0  // vpshufb ymm2, ymm2, ymm0
+    db 0xc4, 0xe2, 0x65, 0x00, 0xd9  // vpshufb ymm3, ymm3, ymm1
+    db 0xc5, 0x35, 0xef, 0xca  // vpxor ymm9, ymm9, ymm2
+    db 0xc5, 0x35, 0xef, 0xcb  // vpxor ymm9, ymm9, ymm3
+    db 0xc5, 0xfe, 0x6f, 0x96, 0x80, 0x00, 0x00, 0x00  // vmovdqu ymm2, [rsi + 128]
+    db 0xc5, 0xfe, 0x6f, 0x9e, 0xa0, 0x00, 0x00, 0x00  // vmovdqu ymm3, [rsi + 160]
+    db 0xc4, 0xe2, 0x6d, 0x00, 0xd0  // vpshufb ymm2, ymm2, ymm0
+    db 0xc4, 0xe2, 0x65, 0x00, 0xd9  // vpshufb ymm3, ymm3, ymm1
+    db 0xc5, 0x2d, 0xef, 0xd2  // vpxor ymm10, ymm10, ymm2
+    db 0xc5, 0x2d, 0xef, 0xd3  // vpxor ymm10, ymm10, ymm3
+    add rsi, 192
+    inc rdx
+    cmp rdx, r10
+    jl inner
+    mov rdi, [r11 + 0]
+    db 0xc5, 0x7e, 0x7f, 0x04, 0x07  // vmovdqu [rdi + rax], ymm8
+    mov rdi, [r11 + 8]
+    db 0xc5, 0x7e, 0x7f, 0x0c, 0x07  // vmovdqu [rdi + rax], ymm9
+    mov rdi, [r11 + 16]
+    db 0xc5, 0x7e, 0x7f, 0x14, 0x07  // vmovdqu [rdi + rax], ymm10
+    add rax, 32
+    jmp outer
+  done:
+    db 0xc5, 0xf8, 0x77  // vzeroupper
+  }
+}
+
+// dst[o][i] = sum over j of c[j][o] * src[j][i], for i in off..off+n.
+// n is a multiple of 32. Every vector instruction is written as bytes
+// with its mnemonic beside it, because the Mettle assembler lacks it.
+export fn erasure_k_avx2_4(tbls: uint8*, srcs: uint8**, k: int64, dsts: uint8**, off: int64, n: int64, mask: uint8*) {
+  asm {
+    mov r8, {tbls}
+    mov r9, {srcs}
+    mov r10, {k}
+    mov r11, {dsts}
+    mov rax, {off}
+    mov rcx, {n}
+    add rcx, rax
+    mov rdx, {mask}
+    db 0xc5, 0x7e, 0x6f, 0x3a  // vmovdqu ymm15, [rdx]
+  outer:
+    cmp rax, rcx
+    jge done
+    db 0xc4, 0x41, 0x3d, 0xef, 0xc0  // vpxor ymm8, ymm8, ymm8
+    db 0xc4, 0x41, 0x35, 0xef, 0xc9  // vpxor ymm9, ymm9, ymm9
+    db 0xc4, 0x41, 0x2d, 0xef, 0xd2  // vpxor ymm10, ymm10, ymm10
+    db 0xc4, 0x41, 0x25, 0xef, 0xdb  // vpxor ymm11, ymm11, ymm11
+    mov rsi, r8
+    xor rdx, rdx
+  inner:
+    mov rdi, [r9 + rdx*8]
+    db 0xc5, 0xfe, 0x6f, 0x04, 0x07  // vmovdqu ymm0, [rdi + rax]
+    db 0xc5, 0xf5, 0x71, 0xd0, 0x04  // vpsrlw ymm1, ymm0, 4
+    db 0xc4, 0xc1, 0x7d, 0xdb, 0xc7  // vpand ymm0, ymm0, ymm15
+    db 0xc4, 0xc1, 0x75, 0xdb, 0xcf  // vpand ymm1, ymm1, ymm15
+    db 0xc5, 0xfe, 0x6f, 0x16  // vmovdqu ymm2, [rsi + 0]
+    db 0xc5, 0xfe, 0x6f, 0x5e, 0x20  // vmovdqu ymm3, [rsi + 32]
+    db 0xc4, 0xe2, 0x6d, 0x00, 0xd0  // vpshufb ymm2, ymm2, ymm0
+    db 0xc4, 0xe2, 0x65, 0x00, 0xd9  // vpshufb ymm3, ymm3, ymm1
+    db 0xc5, 0x3d, 0xef, 0xc2  // vpxor ymm8, ymm8, ymm2
+    db 0xc5, 0x3d, 0xef, 0xc3  // vpxor ymm8, ymm8, ymm3
+    db 0xc5, 0xfe, 0x6f, 0x56, 0x40  // vmovdqu ymm2, [rsi + 64]
+    db 0xc5, 0xfe, 0x6f, 0x5e, 0x60  // vmovdqu ymm3, [rsi + 96]
+    db 0xc4, 0xe2, 0x6d, 0x00, 0xd0  // vpshufb ymm2, ymm2, ymm0
+    db 0xc4, 0xe2, 0x65, 0x00, 0xd9  // vpshufb ymm3, ymm3, ymm1
+    db 0xc5, 0x35, 0xef, 0xca  // vpxor ymm9, ymm9, ymm2
+    db 0xc5, 0x35, 0xef, 0xcb  // vpxor ymm9, ymm9, ymm3
+    db 0xc5, 0xfe, 0x6f, 0x96, 0x80, 0x00, 0x00, 0x00  // vmovdqu ymm2, [rsi + 128]
+    db 0xc5, 0xfe, 0x6f, 0x9e, 0xa0, 0x00, 0x00, 0x00  // vmovdqu ymm3, [rsi + 160]
+    db 0xc4, 0xe2, 0x6d, 0x00, 0xd0  // vpshufb ymm2, ymm2, ymm0
+    db 0xc4, 0xe2, 0x65, 0x00, 0xd9  // vpshufb ymm3, ymm3, ymm1
+    db 0xc5, 0x2d, 0xef, 0xd2  // vpxor ymm10, ymm10, ymm2
+    db 0xc5, 0x2d, 0xef, 0xd3  // vpxor ymm10, ymm10, ymm3
+    db 0xc5, 0xfe, 0x6f, 0x96, 0xc0, 0x00, 0x00, 0x00  // vmovdqu ymm2, [rsi + 192]
+    db 0xc5, 0xfe, 0x6f, 0x9e, 0xe0, 0x00, 0x00, 0x00  // vmovdqu ymm3, [rsi + 224]
+    db 0xc4, 0xe2, 0x6d, 0x00, 0xd0  // vpshufb ymm2, ymm2, ymm0
+    db 0xc4, 0xe2, 0x65, 0x00, 0xd9  // vpshufb ymm3, ymm3, ymm1
+    db 0xc5, 0x25, 0xef, 0xda  // vpxor ymm11, ymm11, ymm2
+    db 0xc5, 0x25, 0xef, 0xdb  // vpxor ymm11, ymm11, ymm3
+    add rsi, 256
+    inc rdx
+    cmp rdx, r10
+    jl inner
+    mov rdi, [r11 + 0]
+    db 0xc5, 0x7e, 0x7f, 0x04, 0x07  // vmovdqu [rdi + rax], ymm8
+    mov rdi, [r11 + 8]
+    db 0xc5, 0x7e, 0x7f, 0x0c, 0x07  // vmovdqu [rdi + rax], ymm9
+    mov rdi, [r11 + 16]
+    db 0xc5, 0x7e, 0x7f, 0x14, 0x07  // vmovdqu [rdi + rax], ymm10
+    mov rdi, [r11 + 24]
+    db 0xc5, 0x7e, 0x7f, 0x1c, 0x07  // vmovdqu [rdi + rax], ymm11
+    add rax, 32
+    jmp outer
+  done:
+    db 0xc5, 0xf8, 0x77  // vzeroupper
+  }
+}
+
+// dst[o][i] = sum over j of c[j][o] * src[j][i], for i in off..off+n.
+// n is a multiple of 32. Every vector instruction is written as bytes
+// with its mnemonic beside it, because the Mettle assembler lacks it.
+export fn erasure_k_gfni_1(tbls: uint8*, srcs: uint8**, k: int64, dsts: uint8**, off: int64, n: int64, mask: uint8*) {
+  asm {
+    mov r8, {tbls}
+    mov r9, {srcs}
+    mov r10, {k}
+    mov r11, {dsts}
+    mov rax, {off}
+    mov rcx, {n}
+    add rcx, rax
+  outer:
+    cmp rax, rcx
+    jge done
+    db 0xc4, 0x41, 0x3d, 0xef, 0xc0  // vpxor ymm8, ymm8, ymm8
+    mov rsi, r8
+    xor rdx, rdx
+  inner:
+    mov rdi, [r9 + rdx*8]
+    db 0xc5, 0xfe, 0x6f, 0x04, 0x07  // vmovdqu ymm0, [rdi + rax]
+    db 0xc4, 0xe3, 0xfd, 0xce, 0x16, 0x00  // vgf2p8affineqb ymm2, ymm0, [rsi + 0], 0
+    db 0xc5, 0x3d, 0xef, 0xc2  // vpxor ymm8, ymm8, ymm2
+    add rsi, 32
+    inc rdx
+    cmp rdx, r10
+    jl inner
+    mov rdi, [r11 + 0]
+    db 0xc5, 0x7e, 0x7f, 0x04, 0x07  // vmovdqu [rdi + rax], ymm8
+    add rax, 32
+    jmp outer
+  done:
+    db 0xc5, 0xf8, 0x77  // vzeroupper
+  }
+}
+
+// dst[o][i] = sum over j of c[j][o] * src[j][i], for i in off..off+n.
+// n is a multiple of 32. Every vector instruction is written as bytes
+// with its mnemonic beside it, because the Mettle assembler lacks it.
+export fn erasure_k_gfni_2(tbls: uint8*, srcs: uint8**, k: int64, dsts: uint8**, off: int64, n: int64, mask: uint8*) {
+  asm {
+    mov r8, {tbls}
+    mov r9, {srcs}
+    mov r10, {k}
+    mov r11, {dsts}
+    mov rax, {off}
+    mov rcx, {n}
+    add rcx, rax
+  outer:
+    cmp rax, rcx
+    jge done
+    db 0xc4, 0x41, 0x3d, 0xef, 0xc0  // vpxor ymm8, ymm8, ymm8
+    db 0xc4, 0x41, 0x35, 0xef, 0xc9  // vpxor ymm9, ymm9, ymm9
+    mov rsi, r8
+    xor rdx, rdx
+  inner:
+    mov rdi, [r9 + rdx*8]
+    db 0xc5, 0xfe, 0x6f, 0x04, 0x07  // vmovdqu ymm0, [rdi + rax]
+    db 0xc4, 0xe3, 0xfd, 0xce, 0x16, 0x00  // vgf2p8affineqb ymm2, ymm0, [rsi + 0], 0
+    db 0xc5, 0x3d, 0xef, 0xc2  // vpxor ymm8, ymm8, ymm2
+    db 0xc4, 0xe3, 0xfd, 0xce, 0x56, 0x20, 0x00  // vgf2p8affineqb ymm2, ymm0, [rsi + 32], 0
+    db 0xc5, 0x35, 0xef, 0xca  // vpxor ymm9, ymm9, ymm2
+    add rsi, 64
+    inc rdx
+    cmp rdx, r10
+    jl inner
+    mov rdi, [r11 + 0]
+    db 0xc5, 0x7e, 0x7f, 0x04, 0x07  // vmovdqu [rdi + rax], ymm8
+    mov rdi, [r11 + 8]
+    db 0xc5, 0x7e, 0x7f, 0x0c, 0x07  // vmovdqu [rdi + rax], ymm9
+    add rax, 32
+    jmp outer
+  done:
+    db 0xc5, 0xf8, 0x77  // vzeroupper
+  }
+}
+
+// dst[o][i] = sum over j of c[j][o] * src[j][i], for i in off..off+n.
+// n is a multiple of 32. Every vector instruction is written as bytes
+// with its mnemonic beside it, because the Mettle assembler lacks it.
+export fn erasure_k_gfni_3(tbls: uint8*, srcs: uint8**, k: int64, dsts: uint8**, off: int64, n: int64, mask: uint8*) {
+  asm {
+    mov r8, {tbls}
+    mov r9, {srcs}
+    mov r10, {k}
+    mov r11, {dsts}
+    mov rax, {off}
+    mov rcx, {n}
+    add rcx, rax
+  outer:
+    cmp rax, rcx
+    jge done
+    db 0xc4, 0x41, 0x3d, 0xef, 0xc0  // vpxor ymm8, ymm8, ymm8
+    db 0xc4, 0x41, 0x35, 0xef, 0xc9  // vpxor ymm9, ymm9, ymm9
+    db 0xc4, 0x41, 0x2d, 0xef, 0xd2  // vpxor ymm10, ymm10, ymm10
+    mov rsi, r8
+    xor rdx, rdx
+  inner:
+    mov rdi, [r9 + rdx*8]
+    db 0xc5, 0xfe, 0x6f, 0x04, 0x07  // vmovdqu ymm0, [rdi + rax]
+    db 0xc4, 0xe3, 0xfd, 0xce, 0x16, 0x00  // vgf2p8affineqb ymm2, ymm0, [rsi + 0], 0
+    db 0xc5, 0x3d, 0xef, 0xc2  // vpxor ymm8, ymm8, ymm2
+    db 0xc4, 0xe3, 0xfd, 0xce, 0x56, 0x20, 0x00  // vgf2p8affineqb ymm2, ymm0, [rsi + 32], 0
+    db 0xc5, 0x35, 0xef, 0xca  // vpxor ymm9, ymm9, ymm2
+    db 0xc4, 0xe3, 0xfd, 0xce, 0x56, 0x40, 0x00  // vgf2p8affineqb ymm2, ymm0, [rsi + 64], 0
+    db 0xc5, 0x2d, 0xef, 0xd2  // vpxor ymm10, ymm10, ymm2
+    add rsi, 96
+    inc rdx
+    cmp rdx, r10
+    jl inner
+    mov rdi, [r11 + 0]
+    db 0xc5, 0x7e, 0x7f, 0x04, 0x07  // vmovdqu [rdi + rax], ymm8
+    mov rdi, [r11 + 8]
+    db 0xc5, 0x7e, 0x7f, 0x0c, 0x07  // vmovdqu [rdi + rax], ymm9
+    mov rdi, [r11 + 16]
+    db 0xc5, 0x7e, 0x7f, 0x14, 0x07  // vmovdqu [rdi + rax], ymm10
+    add rax, 32
+    jmp outer
+  done:
+    db 0xc5, 0xf8, 0x77  // vzeroupper
+  }
+}
+
+// dst[o][i] = sum over j of c[j][o] * src[j][i], for i in off..off+n.
+// n is a multiple of 32. Every vector instruction is written as bytes
+// with its mnemonic beside it, because the Mettle assembler lacks it.
+export fn erasure_k_gfni_4(tbls: uint8*, srcs: uint8**, k: int64, dsts: uint8**, off: int64, n: int64, mask: uint8*) {
+  asm {
+    mov r8, {tbls}
+    mov r9, {srcs}
+    mov r10, {k}
+    mov r11, {dsts}
+    mov rax, {off}
+    mov rcx, {n}
+    add rcx, rax
+  outer:
+    cmp rax, rcx
+    jge done
+    db 0xc4, 0x41, 0x3d, 0xef, 0xc0  // vpxor ymm8, ymm8, ymm8
+    db 0xc4, 0x41, 0x35, 0xef, 0xc9  // vpxor ymm9, ymm9, ymm9
+    db 0xc4, 0x41, 0x2d, 0xef, 0xd2  // vpxor ymm10, ymm10, ymm10
+    db 0xc4, 0x41, 0x25, 0xef, 0xdb  // vpxor ymm11, ymm11, ymm11
+    mov rsi, r8
+    xor rdx, rdx
+  inner:
+    mov rdi, [r9 + rdx*8]
+    db 0xc5, 0xfe, 0x6f, 0x04, 0x07  // vmovdqu ymm0, [rdi + rax]
+    db 0xc4, 0xe3, 0xfd, 0xce, 0x16, 0x00  // vgf2p8affineqb ymm2, ymm0, [rsi + 0], 0
+    db 0xc5, 0x3d, 0xef, 0xc2  // vpxor ymm8, ymm8, ymm2
+    db 0xc4, 0xe3, 0xfd, 0xce, 0x56, 0x20, 0x00  // vgf2p8affineqb ymm2, ymm0, [rsi + 32], 0
+    db 0xc5, 0x35, 0xef, 0xca  // vpxor ymm9, ymm9, ymm2
+    db 0xc4, 0xe3, 0xfd, 0xce, 0x56, 0x40, 0x00  // vgf2p8affineqb ymm2, ymm0, [rsi + 64], 0
+    db 0xc5, 0x2d, 0xef, 0xd2  // vpxor ymm10, ymm10, ymm2
+    db 0xc4, 0xe3, 0xfd, 0xce, 0x56, 0x60, 0x00  // vgf2p8affineqb ymm2, ymm0, [rsi + 96], 0
+    db 0xc5, 0x25, 0xef, 0xda  // vpxor ymm11, ymm11, ymm2
+    add rsi, 128
+    inc rdx
+    cmp rdx, r10
+    jl inner
+    mov rdi, [r11 + 0]
+    db 0xc5, 0x7e, 0x7f, 0x04, 0x07  // vmovdqu [rdi + rax], ymm8
+    mov rdi, [r11 + 8]
+    db 0xc5, 0x7e, 0x7f, 0x0c, 0x07  // vmovdqu [rdi + rax], ymm9
+    mov rdi, [r11 + 16]
+    db 0xc5, 0x7e, 0x7f, 0x14, 0x07  // vmovdqu [rdi + rax], ymm10
+    mov rdi, [r11 + 24]
+    db 0xc5, 0x7e, 0x7f, 0x1c, 0x07  // vmovdqu [rdi + rax], ymm11
+    add rax, 32
+    jmp outer
+  done:
+    db 0xc5, 0xf8, 0x77  // vzeroupper
+  }
+}

@@ -1,0 +1,162 @@
+// Reed-Solomon round trips: encode, verify, lose shards, rebuild.
+import "erasure/erasure";
+import "tutil";
+import "std/mem";
+
+struct Set {
+  n: int32;
+  size: int64;
+  shards: uint8**;
+  orig: uint8**;
+  present: bool*;
+}
+
+fn set_new(n: int32, size: int64) -> Set {
+  var s: Set;
+  s.n = n;
+  s.size = size;
+  s.shards = (uint8**)malloc((int64)n * 8);
+  s.orig = (uint8**)malloc((int64)n * 8);
+  s.present = (bool*)malloc((int64)n);
+  for i in 0..n {
+    s.shards[i] = (uint8*)malloc(size + 1);
+    s.orig[i] = (uint8*)malloc(size + 1);
+    s.present[i] = true;
+  }
+  return s;
+}
+
+fn set_free(s: Set*) {
+  for i in 0..s->n { free(s->shards[i]); free(s->orig[i]); }
+  free(s->shards); free(s->orig); free(s->present);
+}
+
+fn set_save(s: Set*) { for i in 0..s->n { memcpy(s->orig[i], s->shards[i], s->size); } }
+
+fn set_lose(s: Set*, i: int32) {
+  s->present[i] = false;
+  for b in 0..s->size { s->shards[i][b] = 0xa5; }
+}
+
+fn set_restored(s: Set*, upto: int32) -> bool {
+  for i in 0..upto { if (!t_same(s->shards[i], s->orig[i], s->size)) { return false; } }
+  return true;
+}
+
+fn set_reset(s: Set*) {
+  for i in 0..s->n { memcpy(s->shards[i], s->orig[i], s->size); s->present[i] = true; }
+}
+
+fn round_trip(k: int32, m: int32, size: int64, kind: int32) {
+  var c: ErasureRS;
+  var rc: int32 = erasure_rs_new_with(&c, k, m, kind);
+  t_eq("new {k}+{m}", (int64)rc, 0);
+  if (rc != 0) { return; }
+  var s: Set = set_new(k + m, size);
+  for j in 0..k { t_fill(s.shards[j], size); }
+  t_eq("encode {k}+{m}", (int64)erasure_rs_encode(&c, s.shards, size), 0);
+  t_eq("verify {k}+{m}", (int64)erasure_rs_verify(&c, s.shards, size), 0);
+  set_save(&s);
+  var n: int32 = k + m;
+  if (n <= 10) {
+    // Every loss pattern with at most m losses.
+    var all: int32 = 1 << n;
+    for mask in 0..all {
+      var lost: int32 = 0;
+      for i in 0..n { if (((mask >> i) & 1) != 0) { lost = lost + 1; } }
+      if (lost > m) { continue; }
+      for i in 0..n { if (((mask >> i) & 1) != 0) { set_lose(&s, i); } }
+      rc = erasure_rs_reconstruct(&c, s.shards, s.present, size);
+      t_ok("rebuild {k}+{m} mask {mask}", rc == 0 && set_restored(&s, n));
+      set_reset(&s);
+    }
+  } else {
+    for trial in 0..20 {
+      var lost: int32 = (int32)t_below((int64)m + 1);
+      for q in 0..lost { set_lose(&s, (int32)t_below((int64)n)); }
+      rc = erasure_rs_reconstruct(&c, s.shards, s.present, size);
+      t_ok("rebuild {k}+{m} random", rc == 0 && set_restored(&s, n));
+      set_reset(&s);
+    }
+  }
+  // Data only: parity stays as it was (here: lost).
+  if (m > 1) {
+    set_lose(&s, 0);
+    set_lose(&s, k);
+    rc = erasure_rs_reconstruct_data(&c, s.shards, s.present, size);
+    t_ok("data only {k}+{m}", rc == 0 && set_restored(&s, k));
+    var untouched: bool = size == 0 || s.shards[k][0] == 0xa5;
+    t_ok("data only leaves parity {k}+{m}", untouched);
+    set_reset(&s);
+  }
+  // Too many losses.
+  for i in 0..(m + 1) { set_lose(&s, i); }
+  t_eq("too few {k}+{m}", (int64)erasure_rs_reconstruct(&c, s.shards, s.present, size), (int64)ERASURE_E_SHARDS);
+  set_reset(&s);
+  // A flipped byte fails verify.
+  if (m > 0 && size > 0) {
+    var at: int64 = t_below(size);
+    s.shards[(int32)t_below((int64)n)][at] ^= 1;
+    t_eq("verify catches {k}+{m}", (int64)erasure_rs_verify(&c, s.shards, size), (int64)ERASURE_E_VERIFY);
+    set_reset(&s);
+  }
+  set_free(&s);
+  erasure_rs_free(&c);
+}
+
+fn check_split_join() {
+  var data: uint8* = (uint8*)malloc(1001);
+  t_fill(data, 1001);
+  var k: int32 = 7;
+  var size: int64 = erasure_shard_size(1001, k);
+  t_eq("shard size", size, 143);
+  var sh: uint8** = (uint8**)malloc(8 * 7);
+  for j in 0..k { sh[j] = (uint8*)malloc(size); }
+  t_eq("split", (int64)erasure_split(data, 1001, sh, k, size), 0);
+  var out: uint8* = (uint8*)malloc(1001);
+  t_eq("join", (int64)erasure_join(sh, k, size, out, 1001), 0);
+  t_ok("split join same", t_same(data, out, 1001));
+  t_eq("split too small", (int64)erasure_split(data, 1001, sh, k, size - 1), (int64)ERASURE_E_ARG);
+  t_eq("join too long", (int64)erasure_join(sh, k, size, out, 1002), (int64)ERASURE_E_ARG);
+  for j in 0..k { free(sh[j]); }
+  free(sh); free(data); free(out);
+}
+
+fn check_args() {
+  var c: ErasureRS;
+  t_eq("k 0", (int64)erasure_rs_new(&c, 0, 2), (int64)ERASURE_E_ARG);
+  t_eq("m -1", (int64)erasure_rs_new(&c, 2, -1), (int64)ERASURE_E_ARG);
+  t_eq("257 shards", (int64)erasure_rs_new(&c, 200, 57), (int64)ERASURE_E_ARG);
+  t_eq("bad kind", (int64)erasure_rs_new_with(&c, 2, 2, 9), (int64)ERASURE_E_ARG);
+  t_eq("new 4+2", (int64)erasure_rs_new(&c, 4, 2), 0);
+  t_eq("null shards", (int64)erasure_rs_encode(&c, (uint8**)0, 10), (int64)ERASURE_E_ARG);
+  var sh: uint8** = (uint8**)calloc(6, 8);
+  t_eq("null shard", (int64)erasure_rs_encode(&c, sh, 10), (int64)ERASURE_E_ARG);
+  free(sh);
+  erasure_rs_free(&c);
+}
+
+fn main() -> int32 {
+  var best: int32 = erasure_simd_best();
+  for level in 0..(best + 1) {
+    erasure_simd_set(level);
+    for kind in 0..2 {
+      round_trip(1, 0, 100, kind);
+      round_trip(1, 1, 33, kind);
+      round_trip(2, 2, 1000, kind);
+      round_trip(4, 2, 4096, kind);
+      round_trip(5, 3, 777, kind);
+      round_trip(6, 4, 64, kind);
+      round_trip(10, 4, 70000, kind);
+      round_trip(17, 3, 1234, kind);
+      round_trip(3, 9, 500, kind);
+      round_trip(4, 2, 0, kind);
+    }
+  }
+  erasure_simd_set(best);
+  round_trip(128, 128, 320, 0);
+  round_trip(250, 6, 96, 1);
+  check_split_join();
+  check_args();
+  return t_done("rs");
+}
