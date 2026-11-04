@@ -19,3 +19,6 @@ import "erasure/gf8/kernels";
 import "erasure/gf8/plan";
 import "erasure/rs/codec";
 import "erasure/xor/parity";
+import "erasure/rs/stream";
+import "erasure/gf16/field";
+import "erasure/gf16/codec";

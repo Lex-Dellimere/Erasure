@@ -1,0 +1,69 @@
+// Parity bytes must match klauspost/reedsolomon v1.14.2 exactly, for the
+// default Vandermonde matrix and for WithCauchyMatrix.
+//
+// Each line of vectors/klauspost.txt: kind k m size parity-hex, where data
+// shard j byte i is (j * 31 + i * 7 + (i >> 3)) & 255 and the hex holds the
+// parity shards one after another.
+import "erasure/erasure";
+import "tutil";
+import "std/mem";
+
+fn hexval(c: uint8) -> int32 {
+  if (c >= 48 && c <= 57) { return (int32)c - 48; }
+  return (int32)c - 87;
+}
+
+fn num(t: string, pos: int64*) -> int32 {
+  var v: int32 = 0;
+  while (t.chars[*pos] >= 48 && t.chars[*pos] <= 57) {
+    v = v * 10 + (int32)t.chars[*pos] - 48;
+    *pos = *pos + 1;
+  }
+  *pos = *pos + 1;
+  return v;
+}
+
+fn main() -> int32 {
+  var text: string = import_str "vectors/klauspost.txt";
+  var pos: int64 = 0;
+  var lines: int32 = 0;
+  var best: int32 = erasure_simd_best();
+  while (pos < (int64)text.length) {
+    var kind: int32 = num(text, &pos);
+    var k: int32 = num(text, &pos);
+    var m: int32 = num(text, &pos);
+    var size: int32 = num(text, &pos);
+    for level in 0..(best + 1) {
+      erasure_simd_set(level);
+      var c: ErasureRS;
+      t_eq("new", (int64)erasure_rs_new_with(&c, k, m, kind), 0);
+      var sh: uint8** = (uint8**)malloc((int64)(k + m) * 8);
+      for j in 0..(k + m) {
+        sh[j] = (uint8*)malloc((int64)size);
+        if (j < k) {
+          for i in 0..size { sh[j][i] = (uint8)((j * 31 + i * 7 + (i >> 3)) & 255); }
+        }
+      }
+      erasure_rs_encode(&c, sh, (int64)size);
+      var ok: bool = true;
+      var h: int64 = pos;
+      for p in 0..m {
+        for i in 0..size {
+          var b: int32 = hexval(text.chars[h]) * 16 + hexval(text.chars[h + 1]);
+          h = h + 2;
+          if ((int32)sh[k + p][i] != b) { ok = false; }
+        }
+      }
+      t_ok("klauspost kind={kind} {k}+{m} {erasure_simd_name(level)}", ok);
+      for j in 0..(k + m) { free(sh[j]); }
+      free(sh);
+      erasure_rs_free(&c);
+    }
+    while (pos < (int64)text.length && text.chars[pos] != 10) { pos = pos + 1; }
+    pos = pos + 1;
+    lines = lines + 1;
+  }
+  erasure_simd_set(best);
+  t_eq("vector lines", (int64)lines, 22);
+  return t_done("vectors");
+}

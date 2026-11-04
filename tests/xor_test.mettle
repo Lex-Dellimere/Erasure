@@ -1,0 +1,41 @@
+// XOR parity: encode, verify, rebuild any one shard.
+import "erasure/erasure";
+import "tutil";
+import "std/mem";
+
+fn main() -> int32 {
+  var sizes: int64[4] = [0, 1, 13, 100003];
+  for si in 0..4 {
+    var size: int64 = sizes[si];
+    for k in 1..9 {
+      var sh: uint8** = (uint8**)malloc((int64)(k + 1) * 8);
+      var keep: uint8* = (uint8*)malloc(size + 1);
+      for i in 0..(k + 1) { sh[i] = (uint8*)malloc(size + 1); }
+      for j in 0..k { t_fill(sh[j], size); }
+      t_eq("xor encode", (int64)erasure_xor_encode(sh, k, size), 0);
+      t_eq("xor verify", (int64)erasure_xor_verify(sh, k, size), 0);
+      // XOR parity equals the byte-wise XOR.
+      var ok: bool = true;
+      for b in 0..size {
+        var x: uint8 = 0;
+        for j in 0..k { x = x ^ sh[j][b]; }
+        if (x != sh[k][b]) { ok = false; }
+      }
+      t_ok("xor value", ok);
+      for lost in 0..(k + 1) {
+        memcpy(keep, sh[lost], size);
+        for b in 0..size { sh[lost][b] = 0x33; }
+        t_eq("xor rebuild", (int64)erasure_xor_rebuild(sh, k, size, lost), 0);
+        t_ok("xor rebuilt k={k} lost={lost} size={size}", t_same(keep, sh[lost], size));
+      }
+      if (size > 0) {
+        sh[0][size - 1] ^= 8;
+        t_eq("xor verify bad", (int64)erasure_xor_verify(sh, k, size), (int64)ERASURE_E_VERIFY);
+      }
+      for i in 0..(k + 1) { free(sh[i]); }
+      free(sh); free(keep);
+    }
+  }
+  t_eq("xor bad lost", (int64)erasure_xor_rebuild((uint8**)0, 2, 4, 0), (int64)ERASURE_E_ARG);
+  return t_done("xor");
+}

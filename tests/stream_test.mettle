@@ -1,0 +1,121 @@
+// Streaming encode, verify, rebuild, split and join over in-memory shards,
+// with reads that return odd short counts.
+import "erasure/erasure";
+import "tutil";
+import "std/mem";
+
+struct Mem {
+  n: int32;
+  size: int64;
+  bufs: uint8**;
+  rpos: int64*;
+  wpos: int64*;
+  whole: uint8*;      // the single input or output for split and join
+  wlen: int64;
+  wcap: int64;
+  rwhole: int64;
+}
+
+fn mem_new(n: int32, size: int64, whole: int64) -> Mem* {
+  var m: Mem* = new Mem;
+  m->n = n;
+  m->size = size;
+  m->bufs = (uint8**)malloc((int64)n * 8);
+  m->rpos = (int64*)calloc((int64)n, 8);
+  m->wpos = (int64*)calloc((int64)n, 8);
+  for i in 0..n { m->bufs[i] = (uint8*)calloc(size + 1, 1); }
+  m->whole = (uint8*)calloc(whole + 1, 1);
+  m->wcap = whole;
+  return m;
+}
+
+fn mem_rewind(m: Mem*) {
+  for i in 0..m->n { m->rpos[i] = 0; m->wpos[i] = 0; }
+  m->rwhole = 0;
+  m->wlen = 0;
+}
+
+fn main() -> int32 {
+  var k: int32 = 5;
+  var par: int32 = 3;
+  var total: int64 = 1000003;
+  var c: ErasureRS;
+  t_eq("new", (int64)erasure_rs_new(&c, k, par), 0);
+  var size: int64 = erasure_shard_size(total, k);
+  var m: Mem* = mem_new(k + par, size, total);
+  t_fill(m->whole, total);
+  var input: uint8* = (uint8*)malloc(total);
+  memcpy(input, m->whole, total);
+
+  var read: Fn(int32, uint8*, int64) -> int64 = fn(s: int32, buf: uint8*, max: int64) -> int64 {
+    var take: int64 = max;
+    if (take > 7777) { take = 7777 - (int64)(s & 3); }   // short reads
+    if (s < 0) {
+      if (take > m->wcap - m->rwhole) { take = m->wcap - m->rwhole; }
+      memcpy(buf, m->whole + m->rwhole, take);
+      m->rwhole = m->rwhole + take;
+      return take;
+    }
+    if (take > m->size - m->rpos[s]) { take = m->size - m->rpos[s]; }
+    memcpy(buf, m->bufs[s] + m->rpos[s], take);
+    m->rpos[s] = m->rpos[s] + take;
+    return take;
+  };
+  var write: Fn(int32, uint8*, int64) -> int32 = fn(s: int32, buf: uint8*, n: int64) -> int32 {
+    if (s < 0) {
+      if (m->wlen + n > m->wcap) { return 1; }
+      memcpy(m->whole + m->wlen, buf, n);
+      m->wlen = m->wlen + n;
+      return 0;
+    }
+    if (m->wpos[s] + n > m->size) { return 1; }
+    memcpy(m->bufs[s] + m->wpos[s], buf, n);
+    m->wpos[s] = m->wpos[s] + n;
+    return 0;
+  };
+
+  var chunk: int64 = 65536;
+  t_eq("split", (int64)erasure_rs_stream_split(&c, total, read, write, chunk), 0);
+  mem_rewind(m);
+  t_eq("encode", (int64)erasure_rs_stream_encode(&c, read, write, chunk), 0);
+  // Same parity as the one-shot encoder.
+  var check: uint8** = (uint8**)malloc((int64)(k + par) * 8);
+  for i in 0..(k + par) { check[i] = (uint8*)malloc(size); }
+  erasure_split(input, total, check, k, size);
+  erasure_rs_encode(&c, check, size);
+  var same: bool = true;
+  for i in 0..(k + par) { if (!t_same(check[i], m->bufs[i], size)) { same = false; } }
+  t_ok("stream parity matches one shot", same);
+  mem_rewind(m);
+  t_eq("verify", (int64)erasure_rs_stream_verify(&c, read, chunk), 0);
+
+  // Lose shards 1, 4 and 6, then rebuild them.
+  var present: bool* = (bool*)malloc(8);
+  for i in 0..8 { present[i] = true; }
+  present[1] = false; present[4] = false; present[6] = false;
+  for b in 0..size { m->bufs[1][b] = 0; m->bufs[4][b] = 0; m->bufs[6][b] = 0; }
+  mem_rewind(m);
+  t_eq("rebuild", (int64)erasure_rs_stream_reconstruct(&c, present, read, write, chunk, false), 0);
+  same = true;
+  for i in 0..(k + par) { if (!t_same(check[i], m->bufs[i], size)) { same = false; } }
+  t_ok("rebuilt shards match", same);
+
+  // Join back to the input.
+  for b in 0..total { m->whole[b] = 0; }
+  mem_rewind(m);
+  t_eq("join", (int64)erasure_rs_stream_join(&c, total, read, write, chunk), 0);
+  t_ok("join matches input", m->wlen == total && t_same(m->whole, input, total));
+
+  // A corrupt byte fails stream verify; too few shards is refused.
+  m->bufs[2][size - 1] ^= 0x40;
+  mem_rewind(m);
+  t_eq("verify bad", (int64)erasure_rs_stream_verify(&c, read, chunk), (int64)ERASURE_E_VERIFY);
+  present[0] = false;
+  t_eq("too few", (int64)erasure_rs_stream_reconstruct(&c, present, read, write, chunk, false), (int64)ERASURE_E_SHARDS);
+  // A write error is reported.
+  var failw: Fn(int32, uint8*, int64) -> int32 = fn(s: int32, buf: uint8*, n: int64) -> int32 { return 1; };
+  mem_rewind(m);
+  t_eq("write error", (int64)erasure_rs_stream_encode(&c, read, failw, chunk), (int64)ERASURE_E_IO);
+  erasure_rs_free(&c);
+  return t_done("stream");
+}

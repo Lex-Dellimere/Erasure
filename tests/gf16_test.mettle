@@ -1,0 +1,88 @@
+// GF(2^16) field and the wide-stripe codec.
+import "erasure/erasure";
+import "tutil";
+import "std/mem";
+
+fn check_field() {
+  erasure_gf16_init();
+  t_eq("2^16", (int64)erasure_gf16_exp(16), 0x100b);
+  t_eq("0x8000 * 2", (int64)erasure_gf16_mul(0x8000, 2), 0x100b);
+  // 2 generates the whole group: 2^i is 1 only at i = 0 and 65535.
+  var ones: int32 = 0;
+  for i in 1..65535 { if (erasure_gf16_exp(i) == 1) { ones = ones + 1; } }
+  t_eq("2 is primitive", (int64)ones, 0);
+  var lo: uint16* = (uint16*)malloc(1024);
+  var bad: int32 = 0;
+  for t in 0..300 {
+    var a: uint16 = (uint16)(t_rand() >> 48);
+    var b: uint16 = (uint16)(t_rand() >> 48);
+    if (a != 0 && erasure_gf16_mul(a, erasure_gf16_inv(a)) != 1) { bad = bad + 1; }
+    erasure_gf16_tables(a, lo, lo + 256);
+    if ((lo[b & 255] ^ lo[256 + (b >> 8)]) != erasure_gf16_mul(a, b)) { bad = bad + 1; }
+    // Distributive law.
+    var c: uint16 = (uint16)(t_rand() >> 48);
+    if (erasure_gf16_mul(a, b ^ c) != (erasure_gf16_mul(a, b) ^ erasure_gf16_mul(a, c))) { bad = bad + 1; }
+  }
+  t_eq("field identities", (int64)bad, 0);
+  free(lo);
+}
+
+fn round_trip(k: int32, m: int32, size: int64, trials: int32) {
+  var c: ErasureRS16;
+  t_eq("new16 {k}+{m}", (int64)erasure_rs16_new(&c, k, m), 0);
+  var n: int32 = k + m;
+  var sh: uint8** = (uint8**)malloc((int64)n * 8);
+  var orig: uint8** = (uint8**)malloc((int64)n * 8);
+  var present: bool* = (bool*)malloc((int64)n);
+  for i in 0..n { sh[i] = (uint8*)malloc(size + 2); orig[i] = (uint8*)malloc(size + 2); present[i] = true; }
+  for j in 0..k { t_fill(sh[j], size); }
+  t_eq("encode16 {k}+{m}", (int64)erasure_rs16_encode(&c, sh, size), 0);
+  t_eq("verify16 {k}+{m}", (int64)erasure_rs16_verify(&c, sh, size), 0);
+  for i in 0..n { memcpy(orig[i], sh[i], size); }
+  for t in 0..trials {
+    var lose: int32 = (int32)t_below((int64)m + 1);
+    for q in 0..lose {
+      var i: int32 = (int32)t_below((int64)n);
+      present[i] = false;
+      for b in 0..size { sh[i][b] = 0x5a; }
+    }
+    var data_only: bool = (t & 1) == 1;
+    var rc: int32 = 0;
+    if (data_only) {
+      rc = erasure_rs16_reconstruct_data(&c, sh, present, size);
+    } else {
+      rc = erasure_rs16_reconstruct(&c, sh, present, size);
+    }
+    var ok: bool = rc == 0;
+    for i in 0..n {
+      if (data_only && i >= k && !present[i]) { continue; }
+      if (!t_same(sh[i], orig[i], size)) { ok = false; }
+    }
+    t_ok("rebuild16 {k}+{m} trial {t}", ok);
+    for i in 0..n { memcpy(sh[i], orig[i], size); present[i] = true; }
+  }
+  for i in 0..(m + 1) { present[i] = false; }
+  t_eq("too few16", (int64)erasure_rs16_reconstruct(&c, sh, present, size), (int64)ERASURE_E_SHARDS);
+  for i in 0..n { present[i] = true; }
+  if (m > 0) {
+    sh[k][size - 1] ^= 1;
+    t_eq("verify16 bad", (int64)erasure_rs16_verify(&c, sh, size), (int64)ERASURE_E_VERIFY);
+  }
+  t_eq("odd size", (int64)erasure_rs16_encode(&c, sh, size - 1), (int64)ERASURE_E_ARG);
+  for i in 0..n { free(sh[i]); free(orig[i]); }
+  free(sh); free(orig); free(present);
+  erasure_rs16_free(&c);
+}
+
+fn main() -> int32 {
+  check_field();
+  round_trip(1, 1, 64, 10);
+  round_trip(4, 2, 1000, 30);
+  round_trip(10, 6, 20000, 30);
+  round_trip(300, 40, 512, 10);
+  round_trip(1000, 24, 128, 4);
+  var c: ErasureRS16;
+  t_eq("max shards", (int64)erasure_rs16_new(&c, 65000, 537), (int64)ERASURE_E_ARG);
+  t_eq("k 0", (int64)erasure_rs16_new(&c, 0, 1), (int64)ERASURE_E_ARG);
+  return t_done("gf16");
+}
