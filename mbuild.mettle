@@ -10,7 +10,17 @@ fn project() {
   mb_meta("license", "Apache-2.0");
   mb_meta("repository", "https://github.com/Lex-Dellimere/Erasure");
   mb_import_root("src");
+  mb_bin("bench", "bench/bench.mettle");
+  mb_bin("shards", "examples/shards.mettle");
 }
 
 fn deps() {
+}
+
+// bench: build the benchmark in release and run it (`mbuild bench`).
+fn cmd_bench(a: MbArgs*) -> int32 {
+  if (mb_mbuild("build -r") != 0) { return 1; }
+  var c: MbCmd* = mb_cmd(mb_out("bench", mb_os(), "release"));
+  for i in 0..mb_nargs(a) { mb_cmd_arg(c, mb_arg(a, i)); }
+  return mb_cmd_run(c);
 }

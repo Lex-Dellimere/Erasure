@@ -58,6 +58,7 @@ export fn erasure_rs_new_with(c: ErasureRS*, k: int32, m: int32, kind: int32) ->
   c->enc.coef = 0;
   c->enc.nib = 0;
   c->enc.aff = 0;
+  c->enc.aff8 = 0;
   if (k < 1 || m < 0 || k + m > ERASURE_RS_MAX_SHARDS) { return ERASURE_E_ARG; }
   if (kind != ERASURE_MATRIX_VANDERMONDE && kind != ERASURE_MATRIX_CAUCHY) { return ERASURE_E_ARG; }
   erasure_gf8_init();

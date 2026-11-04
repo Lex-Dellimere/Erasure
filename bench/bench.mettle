@@ -1,0 +1,109 @@
+// Benchmark: encode and rebuild speed, for each kernel level.
+//
+//   mbuild bench          # the standard set
+//   mbuild bench K M      # one shape, every kernel level
+//
+// Shards are 1 MiB. Speeds are MB/s of data shards processed (the same
+// measure klauspost/reedsolomon reports), best of five runs, one thread.
+
+import "std/io";
+import "std/mem";
+import "std/bench";
+import "std/conv";
+import "erasure/erasure";
+
+fn arg_int(a: cstring) -> int32 {
+  var s: string = str_from_cstr(a);
+  var v: int32 = 0;
+  for ch in s { v = v * 10 + char_to_digit(ch); }
+  return v;
+}
+
+fn mbps(bytes: int64, us: int64) -> int64 {
+  if (us <= 0) { return 0; }
+  return bytes / us;
+}
+
+fn run(k: int32, m: int32, level: int32) {
+  var c: ErasureRS;
+  erasure_rs_new(&c, k, m);
+  var size: int64 = 1048576;
+  var n: int32 = k + m;
+  var sh: uint8** = (uint8**)malloc((int64)n * 8);
+  for i in 0..n {
+    sh[i] = (uint8*)malloc(size);
+    for b in 0..size { sh[i][b] = (uint8)((i * 31 + b * 7 + (b >> 3)) & 255); }
+  }
+  var present: bool* = (bool*)malloc((int64)n);
+  for i in 0..n { present[i] = i >= m; }   // the first m data shards are lost
+  var reps: int32 = 20;
+  var best_e: int64 = 0;
+  var best_r: int64 = 0;
+  for round in 0..5 {
+    var t0: int64 = bench_time_us();
+    for r in 0..reps { erasure_rs_encode(&c, sh, size); }
+    var t1: int64 = bench_time_us();
+    for r in 0..reps { erasure_rs_reconstruct_data(&c, sh, present, size); }
+    var t2: int64 = bench_time_us();
+    var e: int64 = mbps((int64)k * size * reps, t1 - t0);
+    var d: int64 = mbps((int64)k * size * reps, t2 - t1);
+    if (e > best_e) { best_e = e; }
+    if (d > best_r) { best_r = d; }
+  }
+  println("{erasure_simd_name(level)}  {k}+{m}  encode {best_e} MB/s  rebuild {m} lost {best_r} MB/s");
+  for i in 0..n { free(sh[i]); }
+  free(sh);
+  free(present);
+  erasure_rs_free(&c);
+}
+
+fn run16(k: int32, m: int32) {
+  var c: ErasureRS16;
+  erasure_rs16_new(&c, k, m);
+  var size: int64 = 65536;
+  var n: int32 = k + m;
+  var sh: uint8** = (uint8**)malloc((int64)n * 8);
+  for i in 0..n {
+    sh[i] = (uint8*)malloc(size);
+    for b in 0..size { sh[i][b] = (uint8)((i * 31 + b * 7) & 255); }
+  }
+  var present: bool* = (bool*)malloc((int64)n);
+  for i in 0..n { present[i] = i >= m; }
+  var t0: int64 = bench_time_us();
+  erasure_rs16_encode(&c, sh, size);
+  var t1: int64 = bench_time_us();
+  erasure_rs16_reconstruct_data(&c, sh, present, size);
+  var t2: int64 = bench_time_us();
+  println("gf16      {k}+{m}  encode {mbps((int64)k * size, t1 - t0)} MB/s  rebuild {m} lost {mbps((int64)k * size, t2 - t1)} MB/s");
+  for i in 0..n { free(sh[i]); }
+  free(sh);
+  free(present);
+  erasure_rs16_free(&c);
+}
+
+fn main(argc: int32, argv: cstring*) -> int32 {
+  var best: int32 = erasure_simd_best();
+  var level: int32 = best;
+  if (argc >= 3) {
+    var k: int32 = arg_int(argv[1]);
+    var m: int32 = arg_int(argv[2]);
+    while (level >= 1) {
+      erasure_simd_set(level);
+      run(k, m, level);
+      level = level - 1;
+    }
+    return 0;
+  }
+  while (level >= 0) {
+    erasure_simd_set(level);
+    run(4, 2, level);
+    run(10, 4, level);
+    run(12, 4, level);
+    run(50, 20, level);
+    level = level - 1;
+  }
+  erasure_simd_set(best);
+  run16(100, 20);
+  run16(1000, 100);
+  return 0;
+}

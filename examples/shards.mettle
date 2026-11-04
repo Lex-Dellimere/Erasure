@@ -1,0 +1,125 @@
+// Example: store a file as 6 data + 3 parity shard files, lose three of
+// them, and get the file back. Uses the streaming API, so the file can be
+// larger than memory.
+//
+//   mbuild run shards FILE
+//
+// Writes FILE.shard0 .. FILE.shard8 next to the file, deletes shards 0, 4
+// and 7, rebuilds them, joins the data shards into FILE.out and checks
+// that it matches FILE.
+
+import "std/io";
+import "std/mem";
+import "std/conv";
+import "std/fs";
+import "erasure/erasure";
+
+const K: int32 = 6;
+const M: int32 = 3;
+
+fn shard_path(base: string, i: int32) -> cstring {
+  return cstr(base + ".shard{i}", &malloc);
+}
+
+fn main(argc: int32, argv: cstring*) -> int32 {
+  if (argc < 2) {
+    println("usage: shards FILE");
+    return 2;
+  }
+  var path: string = str_from_cstr(argv[1]);
+  var in: cstring = fopen(argv[1], "rb");
+  if (in == 0) { println("cannot open {path}"); return 1; }
+  // Count the bytes first: the split needs the total length.
+  var total: int64 = 0;
+  var scratch: uint8* = (uint8*)malloc(65536);
+  while (true) {
+    var got: int64 = fread((cstring)scratch, 1, 65536, in);
+    total = total + got;
+    if (got < 65536) { break; }
+  }
+  fclose(in);
+  in = fopen(argv[1], "rb");
+
+  var c: ErasureRS;
+  if (erasure_rs_new(&c, K, M) != ERASURE_OK) { return 1; }
+  var files: cstring* = (cstring*)calloc((int64)(K + M), 8);
+  var open_all: Fn(cstring) -> bool = fn(mode: cstring) -> bool {
+    for i in 0..(K + M) {
+      files[i] = fopen(shard_path(path, i), mode);
+      if (files[i] == 0) { return false; }
+    }
+    return true;
+  };
+  var close_all: Fn() -> void = fn() {
+    for i in 0..(K + M) { if (files[i] != 0) { fclose(files[i]); files[i] = 0; } }
+  };
+  var src: cstring* = (cstring*)malloc(8);
+  *src = in;
+  var read: Fn(int32, uint8*, int64) -> int64 = fn(s: int32, buf: uint8*, max: int64) -> int64 {
+    if (s < 0) { return fread((cstring)buf, 1, max, *src); }
+    return fread((cstring)buf, 1, max, files[s]);
+  };
+  var write: Fn(int32, uint8*, int64) -> int32 = fn(s: int32, buf: uint8*, n: int64) -> int32 {
+    var f: cstring = *src;
+    if (s >= 0) { f = files[s]; }
+    if (fwrite((cstring)buf, 1, n, f) != n) { return 1; }
+    return 0;
+  };
+
+  // 1. Split the file into data shards, then add parity.
+  if (!open_all("wb")) { println("cannot create shard files"); return 1; }
+  var rc: int32 = erasure_rs_stream_split(&c, total, read, write, 0);
+  close_all();
+  fclose(in);
+  if (rc == ERASURE_OK) {
+    for i in 0..K { files[i] = fopen(shard_path(path, i), "rb"); }
+    for i in K..(K + M) { files[i] = fopen(shard_path(path, i), "wb"); }
+    rc = erasure_rs_stream_encode(&c, read, write, 0);
+    close_all();
+  }
+  println("encode: {erasure_error_text(rc)}");
+
+  // 2. Lose three shards.
+  var present: bool* = (bool*)malloc((int64)(K + M));
+  for i in 0..(K + M) { present[i] = true; }
+  present[0] = false;
+  present[4] = false;
+  present[7] = false;
+  for i in 0..(K + M) { if (!present[i]) { fs_remove(path + ".shard{i}"); } }
+
+  // 3. Rebuild them.
+  for i in 0..(K + M) {
+    var mode: cstring = "rb";
+    if (!present[i]) { mode = "wb"; }
+    files[i] = fopen(shard_path(path, i), mode);
+  }
+  rc = erasure_rs_stream_reconstruct(&c, present, read, write, 0, false);
+  close_all();
+  println("rebuild: {erasure_error_text(rc)}");
+
+  // 4. Join the data shards back into FILE.out and compare.
+  for i in 0..K { files[i] = fopen(shard_path(path, i), "rb"); }
+  *src = fopen(cstr(path + ".out", &malloc), "wb");
+  rc = erasure_rs_stream_join(&c, total, read, write, 0);
+  fclose(*src);
+  close_all();
+  println("join: {erasure_error_text(rc)}");
+
+  var a: cstring = fopen(argv[1], "rb");
+  var b: cstring = fopen(cstr(path + ".out", &malloc), "rb");
+  var same: bool = a != 0 && b != 0;
+  var ba: uint8* = (uint8*)malloc(65536);
+  var bb: uint8* = (uint8*)malloc(65536);
+  while (same) {
+    var na: int64 = fread((cstring)ba, 1, 65536, a);
+    var nb: int64 = fread((cstring)bb, 1, 65536, b);
+    if (na != nb) { same = false; break; }
+    if (na == 0) { break; }
+    for i in 0..na { if (ba[i] != bb[i]) { same = false; break; } }
+  }
+  if (a != 0) { fclose(a); }
+  if (b != 0) { fclose(b); }
+  if (same) { println("{path}.out matches {path} ({total} bytes)"); return 0; }
+  println("{path}.out does not match");
+  return 1;
+}

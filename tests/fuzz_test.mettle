@@ -1,0 +1,113 @@
+// Random and hostile arguments: every call must return a status code and
+// never crash. Rebuilt shards must always match when the call says OK.
+import "erasure/erasure";
+import "tutil";
+import "std/mem";
+
+fn valid(rc: int32) -> bool { return rc <= 0 && rc >= -6; }
+
+fn fuzz_rs(iter: int32) {
+  var k: int32 = (int32)t_below(40) - 2;
+  var m: int32 = (int32)t_below(20) - 2;
+  var kind: int32 = (int32)t_below(3);
+  var c: ErasureRS;
+  var rc: int32 = erasure_rs_new_with(&c, k, m, kind);
+  t_ok("rs new code", valid(rc));
+  if (rc != 0) { return; }
+  var n: int32 = k + m;
+  var size: int64 = t_below(3000);
+  var sh: uint8** = (uint8**)malloc((int64)n * 8);
+  var orig: uint8** = (uint8**)malloc((int64)n * 8);
+  var present: bool* = (bool*)malloc((int64)n);
+  for i in 0..n {
+    sh[i] = (uint8*)malloc(size + 1);
+    orig[i] = (uint8*)malloc(size + 1);
+    t_fill(sh[i], size);
+    present[i] = (t_rand() & 3) != 0;
+  }
+  erasure_rs_encode(&c, sh, size);
+  for i in 0..n { memcpy(orig[i], sh[i], size); }
+  for i in 0..n { if (!present[i]) { t_fill(sh[i], size); } }
+  rc = erasure_rs_reconstruct(&c, sh, present, size);
+  t_ok("rs rebuild code", valid(rc));
+  var have: int32 = 0;
+  for i in 0..n { if (present[i]) { have = have + 1; } }
+  if (have >= k) {
+    var ok: bool = rc == 0;
+    for i in 0..n { if (!t_same(sh[i], orig[i], size)) { ok = false; } }
+    t_ok("rs rebuild {iter}", ok);
+  } else {
+    t_eq("rs too few", (int64)rc, (int64)ERASURE_E_SHARDS);
+  }
+  // Random garbage everywhere: verify must answer, not crash.
+  for i in 0..n { t_fill(sh[i], size); }
+  t_ok("rs verify code", valid(erasure_rs_verify(&c, sh, size)));
+  t_ok("rs negative size", erasure_rs_verify(&c, sh, -5) == ERASURE_E_ARG);
+  sh[(int32)t_below((int64)n)] = (uint8*)0;
+  t_ok("rs null shard", erasure_rs_encode(&c, sh, size) == ERASURE_E_ARG);
+  t_ok("rs null shard rebuild", erasure_rs_reconstruct(&c, sh, present, size) == ERASURE_E_ARG);
+  t_ok("rs null present", erasure_rs_reconstruct(&c, orig, (bool*)0, size) == ERASURE_E_ARG);
+  for i in 0..n { free(orig[i]); }
+  free(sh); free(orig); free(present);
+  erasure_rs_free(&c);
+}
+
+fn fuzz_rs16(iter: int32) {
+  var k: int32 = (int32)t_below(30) - 1;
+  var m: int32 = (int32)t_below(12) - 1;
+  var c: ErasureRS16;
+  var rc: int32 = erasure_rs16_new(&c, k, m);
+  t_ok("rs16 new code", valid(rc));
+  if (rc != 0) { return; }
+  var n: int32 = k + m;
+  var size: int64 = t_below(800);
+  var sh: uint8** = (uint8**)malloc((int64)n * 8);
+  var present: bool* = (bool*)malloc((int64)n);
+  for i in 0..n { sh[i] = (uint8*)malloc(size + 1); t_fill(sh[i], size); present[i] = (t_rand() & 3) != 0; }
+  t_ok("rs16 encode code", valid(erasure_rs16_encode(&c, sh, size)));
+  t_ok("rs16 rebuild code", valid(erasure_rs16_reconstruct(&c, sh, present, size)));
+  t_ok("rs16 verify code", valid(erasure_rs16_verify(&c, sh, size)));
+  for i in 0..n { free(sh[i]); }
+  free(sh); free(present);
+  erasure_rs16_free(&c);
+}
+
+fn fuzz_stream() {
+  var c: ErasureRS;
+  erasure_rs_new(&c, 3, 2);
+  var mode: int32* = (int32*)malloc(4);
+  var bad: Fn(int32, uint8*, int64) -> int64 = fn(s: int32, buf: uint8*, max: int64) -> int64 {
+    // Lies about how much it read, fails, or gives uneven lengths.
+    var r: uint64 = t_rand();
+    if (*mode == 0) { return max + 5; }
+    if (*mode == 1) { return -1; }
+    if ((r & 1) == 0) { return 0; }
+    var n: int64 = (int64)(r >> 40) % (max + 1);
+    for i in 0..n { buf[i] = (uint8)r; }
+    return n;
+  };
+  var sink: Fn(int32, uint8*, int64) -> int32 = fn(s: int32, buf: uint8*, n: int64) -> int32 { return 0; };
+  var present: bool* = (bool*)malloc(5);
+  for i in 0..5 { present[i] = i != 1; }
+  for t in 0..60 {
+    *mode = t % 3;
+    t_ok("stream encode code", valid(erasure_rs_stream_encode(&c, bad, sink, 100)));
+    t_ok("stream verify code", valid(erasure_rs_stream_verify(&c, bad, 64)));
+    t_ok("stream rebuild code", valid(erasure_rs_stream_reconstruct(&c, present, bad, sink, 50, false)));
+    t_ok("stream split code", valid(erasure_rs_stream_split(&c, 1000, bad, sink, 77)));
+    t_ok("stream join code", valid(erasure_rs_stream_join(&c, 1000, bad, sink, 77)));
+  }
+  free(mode); free(present);
+  erasure_rs_free(&c);
+}
+
+fn main() -> int32 {
+  t_seed(12345);
+  for i in 0..300 { fuzz_rs(i); }
+  for i in 0..200 { fuzz_rs16(i); }
+  fuzz_stream();
+  t_ok("xor null", erasure_xor_encode((uint8**)0, 3, 10) == ERASURE_E_ARG);
+  t_ok("split null", erasure_split((uint8*)0, 10, (uint8**)0, 2, 5) == ERASURE_E_ARG);
+  t_ok("error text", erasure_error_text(ERASURE_E_SHARDS) == "too few shards");
+  return t_done("fuzz");
+}
