@@ -1,7 +1,4 @@
-// mbuild.mettle: the project file for erasure. `mbuild help` lists its commands.
-//
-// Layout: src/erasure.mettle is the facade; modules sit in src/<area>/.
-// Tests: tests/<name>_test.mettle, run with `mbuild test` and `mbuild test -r`.
+// Project file for erasure.
 import "mbuild/api";
 
 fn project() {

@@ -1,11 +1,7 @@
-// Streaming encode, verify and rebuild over shards too big to hold in
-// memory, in fixed-size chunks (like klauspost's StreamEncoder).
-//
-// The caller gives two closures:
-//   read(shard, buf, max)  -> bytes read, 0 at the end, < 0 on error
-//   write(shard, buf, n)   -> 0 on success, nonzero on error
-// A read may return fewer bytes than asked; it is called again until the
-// chunk is full or the shard ends. All shards must have the same length.
+// Streaming encode, verify and rebuild in fixed-size chunks, for shards too big for memory.
+// read(shard, buf, max)  -> bytes read (may be short), 0 at the end, < 0 on error
+// write(shard, buf, n)   -> 0 on success, nonzero on error
+// All shards must have the same length.
 
 import "std/mem";
 import "erasure/core/status";
@@ -56,8 +52,8 @@ fn erasure_stream_chunk(chunk: int64) -> int64 {
   return chunk;
 }
 
-/// Reads the k data shards and writes the m parity shards (shard numbers
-/// k..k+m). chunk is the bytes per shard per step (0 for the default).
+/// Reads the k data shards and writes the m parity shards (numbers k..k+m).
+/// chunk is bytes per shard per step, 0 for the default.
 export fn erasure_rs_stream_encode(c: ErasureRS*, read: Fn(int32, uint8*, int64) -> int64, write: Fn(int32, uint8*, int64) -> int32, chunk: int64) -> int32 {
   if (c == 0) { return ERASURE_E_ARG; }
   var ch: int64 = erasure_stream_chunk(chunk);
@@ -130,10 +126,8 @@ export fn erasure_rs_stream_reconstruct(c: ErasureRS*, present: bool*, read: Fn(
   return rc;
 }
 
-/// Splits one input of total bytes into the k data shards, each
-/// erasure_shard_size(total, k) bytes, the last padded with zeros. The
-/// input is read with read(-1, buf, max); shard j is written with
-/// write(j, buf, n). Run erasure_rs_stream_encode afterwards for parity.
+/// Splits one input of total bytes into k data shards of erasure_shard_size(total, k) bytes, zero padded.
+/// Reads with read(-1, buf, max); writes shard j with write(j, buf, n). Run erasure_rs_stream_encode afterwards.
 export fn erasure_rs_stream_split(c: ErasureRS*, total: int64, read: Fn(int32, uint8*, int64) -> int64, write: Fn(int32, uint8*, int64) -> int32, chunk: int64) -> int32 {
   if (c == 0 || total < 0) { return ERASURE_E_ARG; }
   var ch: int64 = erasure_stream_chunk(chunk);
@@ -165,8 +159,7 @@ export fn erasure_rs_stream_split(c: ErasureRS*, total: int64, read: Fn(int32, u
   return rc;
 }
 
-/// Reads the k data shards in order and writes the first total bytes to
-/// write(-1, buf, n). The reverse of erasure_rs_stream_split.
+/// Reads the k data shards in order and writes the first total bytes to write(-1, buf, n).
 export fn erasure_rs_stream_join(c: ErasureRS*, total: int64, read: Fn(int32, uint8*, int64) -> int64, write: Fn(int32, uint8*, int64) -> int32, chunk: int64) -> int32 {
   if (c == 0 || total < 0) { return ERASURE_E_ARG; }
   var ch: int64 = erasure_stream_chunk(chunk);

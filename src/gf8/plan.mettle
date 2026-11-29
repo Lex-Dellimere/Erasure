@@ -1,10 +1,5 @@
-// A plan multiplies a set of source shards by a fixed coefficient matrix:
-//
+// A plan multiplies source shards by a fixed coefficient matrix, with each kernel's tables built once:
 //   out[o][i] = sum over j of coef[o][j] * src[j][i]
-//
-// It holds the matrix plus the tables each vector kernel needs, built once.
-// Encoding uses the parity rows of the coding matrix; rebuilding uses the
-// rows of an inverted matrix.
 
 import "std/mem";
 import "erasure/core/status";
@@ -103,7 +98,6 @@ export fn erasure_gf8_plan_init(p: ErasureGf8Plan*, coef: uint8*, rows: int32, c
   return ERASURE_OK;
 }
 
-/// Frees the plan's tables.
 export fn erasure_gf8_plan_free(p: ErasureGf8Plan*) {
   if (p->coef != 0) { free(p->coef); }
   if (p->nib != 0) { free(p->nib); }
@@ -115,7 +109,6 @@ export fn erasure_gf8_plan_free(p: ErasureGf8Plan*) {
   p->aff8 = 0;
 }
 
-// Portable path for bytes off..off+n of every output.
 fn erasure_plan_scalar(p: ErasureGf8Plan*, srcs: uint8**, dsts: uint8**, off: int64, n: int64) {
   for o in 0..p->rows {
     var d: uint8* = dsts[o] + off;
@@ -199,7 +192,6 @@ export fn erasure_gf8_plan_apply(p: ErasureGf8Plan*, srcs: uint8**, dsts: uint8*
   var level: int32 = erasure_simd_level();
   var done: int64 = 0;
   if (p->cols > 0 && level == ERASURE_SIMD_AVX512) {
-    // 128 bytes per step; what is left in 32-byte steps below.
     var n512: int64 = n - (n % 128);
     if (n512 > 0) { erasure_plan_vec(p, level, srcs, dsts, off, n512); }
     done = n512;

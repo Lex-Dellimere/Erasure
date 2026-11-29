@@ -1,6 +1,4 @@
-// Small dense matrices over GF(2^8), stored row-major in a uint8 block.
-// Used to build the coding matrix and to invert the rows of the shards
-// that survive.
+// Small dense matrices over GF(2^8), row-major in a uint8 block.
 
 import "std/mem";
 import "erasure/core/status";
@@ -34,7 +32,6 @@ export fn erasure_gf8_mat_invert(m: uint8*, n: int32) -> int32 {
     }
   }
   for col in 0..n {
-    // Find a row with a nonzero entry in this column.
     var p: int32 = -1;
     for r in col..n {
       if (a[(int64)r * w + col] != 0) { p = r; break; }
@@ -67,10 +64,8 @@ export fn erasure_gf8_mat_invert(m: uint8*, n: int32) -> int32 {
   return ERASURE_OK;
 }
 
-/// Systematic Vandermonde coding matrix, (k + m) x k. The top k rows are the
-/// identity. Built like klauspost/reedsolomon and Backblaze: take the
-/// Vandermonde matrix v[r][c] = r^c and multiply it by the inverse of its top
-/// square, so any k rows stay invertible and shards match those libraries.
+/// Systematic Vandermonde coding matrix, (k + m) x k, top k rows the identity.
+/// Same shards as klauspost/reedsolomon and Backblaze.
 export fn erasure_gf8_vandermonde(out: uint8*, k: int32, m: int32) -> int32 {
   var n: int32 = k + m;
   var v: uint8* = (uint8*)malloc((int64)n * k);
@@ -87,9 +82,8 @@ export fn erasure_gf8_vandermonde(out: uint8*, k: int32, m: int32) -> int32 {
   return rc;
 }
 
-/// Systematic Cauchy coding matrix, (k + m) x k: identity on top, then
-/// row r (r >= k) has entries 1 / (r xor c). Every square sub-matrix of a
-/// Cauchy matrix is invertible. Same layout as klauspost's WithCauchyMatrix.
+/// Systematic Cauchy coding matrix, (k + m) x k, entry 1 / (r xor c) in row r >= k.
+/// Same layout as klauspost's WithCauchyMatrix.
 export fn erasure_gf8_cauchy(out: uint8*, k: int32, m: int32) {
   var n: int32 = k + m;
   for r in 0..n {

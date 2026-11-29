@@ -1,10 +1,7 @@
-// Simple XOR parity: k data shards and one parity shard that is their XOR,
-// as in RAID 5. Any one lost shard can be rebuilt. Cheaper than
-// Reed-Solomon with m = 1.
+// XOR parity: k data shards and one parity shard, as in RAID 5. Any one lost shard can be rebuilt.
 
 import "erasure/core/status";
 
-// dst ^= src over n bytes, 8 bytes at a time.
 fn erasure_xor_into(dst: uint8*, src: uint8*, n: int64) {
   var w: int64 = n >> 3;
   var d8: uint64* = (uint64*)dst;

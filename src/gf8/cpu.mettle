@@ -48,22 +48,18 @@ fn erasure_cpu_detect() -> int32 {
   return ERASURE_SIMD_GFNI;
 }
 
-/// The best kernel level this machine supports.
 export fn erasure_simd_best() -> int32 {
   if (g_best < 0) { g_best = erasure_cpu_detect(); }
   return g_best;
 }
 
-/// The kernel level in use (the best one, unless lowered with
-/// erasure_simd_set).
 export fn erasure_simd_level() -> int32 {
   if (g_use < 0) { g_use = erasure_simd_best(); }
   return g_use;
 }
 
-/// Uses at most the given kernel level. Levels above what the CPU supports
-/// are lowered to the best one. Returns the level now in use. Meant for
-/// tests and benchmarks.
+/// Caps the kernel level; levels above what the CPU supports are lowered.
+/// Returns the level in use. For tests and benchmarks.
 export fn erasure_simd_set(level: int32) -> int32 {
   var best: int32 = erasure_simd_best();
   var v: int32 = level;
@@ -73,7 +69,6 @@ export fn erasure_simd_set(level: int32) -> int32 {
   return v;
 }
 
-/// A name for a kernel level.
 export fn erasure_simd_name(level: int32) -> string {
   if (level == ERASURE_SIMD_AVX512) { return "avx512+gfni"; }
   if (level == ERASURE_SIMD_GFNI) { return "avx2+gfni"; }

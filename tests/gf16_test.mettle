@@ -19,7 +19,6 @@ fn check_field() {
     if (a != 0 && erasure_gf16_mul(a, erasure_gf16_inv(a)) != 1) { bad = bad + 1; }
     erasure_gf16_tables(a, lo, lo + 256);
     if ((lo[b & 255] ^ lo[256 + (b >> 8)]) != erasure_gf16_mul(a, b)) { bad = bad + 1; }
-    // Distributive law.
     var c: uint16 = (uint16)(t_rand() >> 48);
     if (erasure_gf16_mul(a, b ^ c) != (erasure_gf16_mul(a, b) ^ erasure_gf16_mul(a, c))) { bad = bad + 1; }
   }

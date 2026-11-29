@@ -1,12 +1,4 @@
-// Example: store a file as 6 data + 3 parity shard files, lose three of
-// them, and get the file back. Uses the streaming API, so the file can be
-// larger than memory.
-//
-//   mbuild run shards FILE
-//
-// Writes FILE.shard0 .. FILE.shard8 next to the file, deletes shards 0, 4
-// and 7, rebuilds them, joins the data shards into FILE.out and checks
-// that it matches FILE.
+// Splits FILE into 6 data and 3 parity shard files, deletes three, rebuilds them and checks the result.
 
 import "std/io";
 import "std/mem";
@@ -66,7 +58,6 @@ fn main(argc: int32, argv: cstring*) -> int32 {
     return 0;
   };
 
-  // 1. Split the file into data shards, then add parity.
   if (!open_all("wb")) { println("cannot create shard files"); return 1; }
   var rc: int32 = erasure_rs_stream_split(&c, total, read, write, 0);
   close_all();
@@ -79,7 +70,6 @@ fn main(argc: int32, argv: cstring*) -> int32 {
   }
   println("encode: {erasure_error_text(rc)}");
 
-  // 2. Lose three shards.
   var present: bool* = (bool*)malloc((int64)(K + M));
   for i in 0..(K + M) { present[i] = true; }
   present[0] = false;
@@ -87,7 +77,6 @@ fn main(argc: int32, argv: cstring*) -> int32 {
   present[7] = false;
   for i in 0..(K + M) { if (!present[i]) { fs_remove(path + ".shard{i}"); } }
 
-  // 3. Rebuild them.
   for i in 0..(K + M) {
     var mode: cstring = "rb";
     if (!present[i]) { mode = "wb"; }
@@ -97,7 +86,6 @@ fn main(argc: int32, argv: cstring*) -> int32 {
   close_all();
   println("rebuild: {erasure_error_text(rc)}");
 
-  // 4. Join the data shards back into FILE.out and compare.
   for i in 0..K { files[i] = fopen(shard_path(path, i), "rb"); }
   *src = fopen(cstr(path + ".out", &malloc), "wb");
   rc = erasure_rs_stream_join(&c, total, read, write, 0);

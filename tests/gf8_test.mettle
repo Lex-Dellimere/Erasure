@@ -26,7 +26,6 @@ fn check_field() {
 }
 
 fn check_matrix() {
-  // Inverse times matrix is the identity, for random invertible matrices.
   for trial in 0..50 {
     var n: int32 = (int32)t_below(12) + 1;
     var m: uint8* = (uint8*)malloc((int64)n * n);
@@ -48,7 +47,6 @@ fn check_matrix() {
     }
     free(m); free(inv); free(prod);
   }
-  // A singular matrix is refused.
   var s: uint8[4] = [1, 2, 1, 2];
   t_eq("singular", (int64)erasure_gf8_mat_invert(&s[0], 2), (int64)ERASURE_E_ARG);
   // Vandermonde 4+2 matches klauspost/reedsolomon's buildMatrix(4, 6).
@@ -88,7 +86,6 @@ fn check_kernels() {
       for o in 0..rows { if (!t_same(ref[o] + off, got[o] + off, n)) { ok = false; } }
       t_ok("kernel {erasure_simd_name(level)} rows={rows} cols={cols} n={n}", ok);
     }
-    // Spot check the portable path against direct field math.
     var i: int64 = t_below(n);
     var o: int32 = (int32)t_below((int64)rows);
     var s: uint8 = 0;

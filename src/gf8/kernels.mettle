@@ -1,22 +1,9 @@
-// Vector kernels for x86-64: AVX2 split-table multiply (the PSHUFB method
-// from Intel ISA-L), and AVX2 + GFNI and AVX-512 + GFNI affine multiply
-// (as in klauspost's reedsolomon). Each kernel computes up to 4 outputs in
-// one pass over the sources, so each source byte is loaded once per group
-// of outputs.
-//
-// Table layout for a group of g outputs and k sources: for source j and
-// output o, entry (j * g + o). AVX2 entries are 64 bytes: the low-nibble
-// table twice, then the high-nibble table twice. GFNI entries are 32 bytes:
-// the 8x8 bit matrix for the coefficient, four times. AVX-512 entries are
-// that matrix once (8 bytes), broadcast into a register. The AVX-512
-// kernels do 128 bytes per step (two registers per output).
-//
-// Do not edit by hand: the byte strings were produced with the GNU
-// assembler from the mnemonics shown in the comments.
+// x86-64 vector kernels: AVX2 split-table multiply (as in ISA-L), AVX2 + GFNI and AVX-512 + GFNI affine multiply.
+// Table entry j * g + o for source j and output o in a group of g outputs: AVX2 64 bytes (low-nibble table twice,
+// then high-nibble table twice), GFNI 32 bytes (the 8x8 bit matrix four times), AVX-512 8 bytes (matrix once, broadcast).
+// The Mettle assembler lacks these instructions: the db bytes were made with GNU as from the mnemonic beside them.
 
-// dst[o][i] = sum over j of c[j][o] * src[j][i], for i in off..off+n.
-// n is a multiple of 32. Every vector instruction is written as bytes
-// with its mnemonic beside it, because the Mettle assembler lacks it.
+// n is a multiple of 32.
 export fn erasure_k_avx2_1(tbls: uint8*, srcs: uint8**, k: int64, dsts: uint8**, off: int64, n: int64, mask: uint8*) {
   asm {
     mov r8, {tbls}
@@ -59,9 +46,7 @@ export fn erasure_k_avx2_1(tbls: uint8*, srcs: uint8**, k: int64, dsts: uint8**,
   }
 }
 
-// dst[o][i] = sum over j of c[j][o] * src[j][i], for i in off..off+n.
-// n is a multiple of 32. Every vector instruction is written as bytes
-// with its mnemonic beside it, because the Mettle assembler lacks it.
+// n is a multiple of 32.
 export fn erasure_k_avx2_2(tbls: uint8*, srcs: uint8**, k: int64, dsts: uint8**, off: int64, n: int64, mask: uint8*) {
   asm {
     mov r8, {tbls}
@@ -113,9 +98,7 @@ export fn erasure_k_avx2_2(tbls: uint8*, srcs: uint8**, k: int64, dsts: uint8**,
   }
 }
 
-// dst[o][i] = sum over j of c[j][o] * src[j][i], for i in off..off+n.
-// n is a multiple of 32. Every vector instruction is written as bytes
-// with its mnemonic beside it, because the Mettle assembler lacks it.
+// n is a multiple of 32.
 export fn erasure_k_avx2_3(tbls: uint8*, srcs: uint8**, k: int64, dsts: uint8**, off: int64, n: int64, mask: uint8*) {
   asm {
     mov r8, {tbls}
@@ -176,9 +159,7 @@ export fn erasure_k_avx2_3(tbls: uint8*, srcs: uint8**, k: int64, dsts: uint8**,
   }
 }
 
-// dst[o][i] = sum over j of c[j][o] * src[j][i], for i in off..off+n.
-// n is a multiple of 32. Every vector instruction is written as bytes
-// with its mnemonic beside it, because the Mettle assembler lacks it.
+// n is a multiple of 32.
 export fn erasure_k_avx2_4(tbls: uint8*, srcs: uint8**, k: int64, dsts: uint8**, off: int64, n: int64, mask: uint8*) {
   asm {
     mov r8, {tbls}
@@ -248,9 +229,7 @@ export fn erasure_k_avx2_4(tbls: uint8*, srcs: uint8**, k: int64, dsts: uint8**,
   }
 }
 
-// dst[o][i] = sum over j of c[j][o] * src[j][i], for i in off..off+n.
-// n is a multiple of 32. Every vector instruction is written as bytes
-// with its mnemonic beside it, because the Mettle assembler lacks it.
+// n is a multiple of 32.
 export fn erasure_k_gfni_1(tbls: uint8*, srcs: uint8**, k: int64, dsts: uint8**, off: int64, n: int64, mask: uint8*) {
   asm {
     mov r8, {tbls}
@@ -284,9 +263,7 @@ export fn erasure_k_gfni_1(tbls: uint8*, srcs: uint8**, k: int64, dsts: uint8**,
   }
 }
 
-// dst[o][i] = sum over j of c[j][o] * src[j][i], for i in off..off+n.
-// n is a multiple of 32. Every vector instruction is written as bytes
-// with its mnemonic beside it, because the Mettle assembler lacks it.
+// n is a multiple of 32.
 export fn erasure_k_gfni_2(tbls: uint8*, srcs: uint8**, k: int64, dsts: uint8**, off: int64, n: int64, mask: uint8*) {
   asm {
     mov r8, {tbls}
@@ -325,9 +302,7 @@ export fn erasure_k_gfni_2(tbls: uint8*, srcs: uint8**, k: int64, dsts: uint8**,
   }
 }
 
-// dst[o][i] = sum over j of c[j][o] * src[j][i], for i in off..off+n.
-// n is a multiple of 32. Every vector instruction is written as bytes
-// with its mnemonic beside it, because the Mettle assembler lacks it.
+// n is a multiple of 32.
 export fn erasure_k_gfni_3(tbls: uint8*, srcs: uint8**, k: int64, dsts: uint8**, off: int64, n: int64, mask: uint8*) {
   asm {
     mov r8, {tbls}
@@ -371,9 +346,7 @@ export fn erasure_k_gfni_3(tbls: uint8*, srcs: uint8**, k: int64, dsts: uint8**,
   }
 }
 
-// dst[o][i] = sum over j of c[j][o] * src[j][i], for i in off..off+n.
-// n is a multiple of 32. Every vector instruction is written as bytes
-// with its mnemonic beside it, because the Mettle assembler lacks it.
+// n is a multiple of 32.
 export fn erasure_k_gfni_4(tbls: uint8*, srcs: uint8**, k: int64, dsts: uint8**, off: int64, n: int64, mask: uint8*) {
   asm {
     mov r8, {tbls}
@@ -422,9 +395,7 @@ export fn erasure_k_gfni_4(tbls: uint8*, srcs: uint8**, k: int64, dsts: uint8**,
   }
 }
 
-// dst[o][i] = sum over j of c[j][o] * src[j][i], for i in off..off+n.
-// n is a multiple of 128. Every vector instruction is written as bytes
-// with its mnemonic beside it, because the Mettle assembler lacks it.
+// n is a multiple of 128.
 export fn erasure_k_gfni512_1(tbls: uint8*, srcs: uint8**, k: int64, dsts: uint8**, off: int64, n: int64, mask: uint8*) {
   asm {
     mov r8, {tbls}
@@ -464,9 +435,7 @@ export fn erasure_k_gfni512_1(tbls: uint8*, srcs: uint8**, k: int64, dsts: uint8
   }
 }
 
-// dst[o][i] = sum over j of c[j][o] * src[j][i], for i in off..off+n.
-// n is a multiple of 128. Every vector instruction is written as bytes
-// with its mnemonic beside it, because the Mettle assembler lacks it.
+// n is a multiple of 128.
 export fn erasure_k_gfni512_2(tbls: uint8*, srcs: uint8**, k: int64, dsts: uint8**, off: int64, n: int64, mask: uint8*) {
   asm {
     mov r8, {tbls}
@@ -516,9 +485,7 @@ export fn erasure_k_gfni512_2(tbls: uint8*, srcs: uint8**, k: int64, dsts: uint8
   }
 }
 
-// dst[o][i] = sum over j of c[j][o] * src[j][i], for i in off..off+n.
-// n is a multiple of 128. Every vector instruction is written as bytes
-// with its mnemonic beside it, because the Mettle assembler lacks it.
+// n is a multiple of 128.
 export fn erasure_k_gfni512_3(tbls: uint8*, srcs: uint8**, k: int64, dsts: uint8**, off: int64, n: int64, mask: uint8*) {
   asm {
     mov r8, {tbls}
@@ -578,9 +545,7 @@ export fn erasure_k_gfni512_3(tbls: uint8*, srcs: uint8**, k: int64, dsts: uint8
   }
 }
 
-// dst[o][i] = sum over j of c[j][o] * src[j][i], for i in off..off+n.
-// n is a multiple of 128. Every vector instruction is written as bytes
-// with its mnemonic beside it, because the Mettle assembler lacks it.
+// n is a multiple of 128.
 export fn erasure_k_gfni512_4(tbls: uint8*, srcs: uint8**, k: int64, dsts: uint8**, off: int64, n: int64, mask: uint8*) {
   asm {
     mov r8, {tbls}

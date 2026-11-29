@@ -14,7 +14,6 @@ fn main() -> int32 {
       for j in 0..k { t_fill(sh[j], size); }
       t_eq("xor encode", (int64)erasure_xor_encode(sh, k, size), 0);
       t_eq("xor verify", (int64)erasure_xor_verify(sh, k, size), 0);
-      // XOR parity equals the byte-wise XOR.
       var ok: bool = true;
       for b in 0..size {
         var x: uint8 = 0;

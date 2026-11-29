@@ -1,7 +1,4 @@
-// Arithmetic in GF(2^8) with the polynomial x^8 + x^4 + x^3 + x^2 + 1 (0x11D)
-// and generator 2. This is the field used by ISA-L, klauspost/reedsolomon,
-// Backblaze JavaReedSolomon and Jerasure's w=8 codes, so shards made here
-// match theirs.
+// GF(2^8), polynomial 0x11D, generator 2: the field of ISA-L, klauspost/reedsolomon, Backblaze and Jerasure.
 
 import "std/mem";
 
@@ -40,7 +37,6 @@ export fn erasure_gf8_init() {
   g_ready = true;
 }
 
-/// a * b.
 export fn erasure_gf8_mul(a: uint8, b: uint8) -> uint8 {
   if (a == 0 || b == 0) { return 0; }
   return g_exp[(int32)g_log[a] + (int32)g_log[b]];

@@ -1,6 +1,4 @@
-// Arithmetic in GF(2^16) with the polynomial x^16 + x^12 + x^3 + x + 1
-// (0x1100B), the default for w = 16 in Jerasure and GF-Complete.
-// Symbols are 16-bit little-endian words.
+// GF(2^16), polynomial 0x1100B (the w = 16 default of Jerasure and GF-Complete); 16-bit little-endian symbols.
 
 import "std/mem";
 
@@ -29,7 +27,6 @@ export fn erasure_gf16_init() {
   g16_exp = e;
 }
 
-/// a * b.
 export fn erasure_gf16_mul(a: uint16, b: uint16) -> uint16 {
   if (a == 0 || b == 0) { return 0; }
   return g16_exp[(int64)g16_log[a] + (int64)g16_log[b]];
@@ -41,11 +38,9 @@ export fn erasure_gf16_inv(a: uint16) -> uint16 {
   return g16_exp[65535 - (int64)g16_log[a]];
 }
 
-/// 2 to the power n.
 export fn erasure_gf16_exp(n: int32) -> uint16 { return g16_exp[n % 65535]; }
 
 /// Fills lo[256] and hi[256] so that c * x = lo[x & 255] ^ hi[x >> 8].
-/// Built from c * 2^i with XORs only, since multiplying by c is linear.
 export fn erasure_gf16_tables(c: uint16, lo: uint16*, hi: uint16*) {
   var base: uint16[16];
   var v: int32 = (int32)c;

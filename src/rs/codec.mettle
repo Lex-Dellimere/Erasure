@@ -1,13 +1,5 @@
-// Reed-Solomon erasure code over GF(2^8): k data shards plus m parity
-// shards, any k of the k + m shards rebuild the rest. k + m is at most 256.
-//
-// The method follows klauspost/reedsolomon and Backblaze JavaReedSolomon:
-// a systematic coding matrix (Vandermonde by default, Cauchy as an option),
-// parity = parity rows x data, and rebuild by inverting the rows of the
-// first k shards that survive. Inverted matrices are cached by loss pattern.
-//
-// A codec is not safe to share between threads while it rebuilds, because
-// the cache changes. Encode and verify do not change the codec.
+// Reed-Solomon over GF(2^8): k data and m parity shards, k + m at most 256; any k rebuild the rest.
+// Not safe to share between threads while it rebuilds (the plan cache changes); encode and verify are.
 
 import "std/mem";
 import "erasure/core/status";
@@ -22,7 +14,6 @@ export const ERASURE_RS_MAX_SHARDS: int32 = 256;
 
 const ERASURE_CACHE_SLOTS: int32 = 32;
 
-// One cached rebuild plan, keyed by which shards were present.
 struct ErasureRsEntry {
   used: bool;
   data_only: bool;
@@ -43,9 +34,8 @@ export struct ErasureRS {
   next_slot: int32;
 }
 
-/// Sets up a codec with k data and m parity shards using the Vandermonde
-/// matrix (the same shards as klauspost/reedsolomon's default and
-/// Backblaze). Returns ERASURE_OK, ERASURE_E_ARG or ERASURE_E_MEM.
+/// Sets up a codec with k data and m parity shards, Vandermonde matrix.
+/// Returns ERASURE_OK, ERASURE_E_ARG or ERASURE_E_MEM. Free with erasure_rs_free.
 export fn erasure_rs_new(c: ErasureRS*, k: int32, m: int32) -> int32 {
   return erasure_rs_new_with(c, k, m, ERASURE_MATRIX_VANDERMONDE);
 }
@@ -81,7 +71,6 @@ export fn erasure_rs_new_with(c: ErasureRS*, k: int32, m: int32, kind: int32) ->
   return rc;
 }
 
-/// Frees everything the codec holds.
 export fn erasure_rs_free(c: ErasureRS*) {
   if (c == 0) { return; }
   if (c->cache != 0) {
@@ -106,8 +95,8 @@ export fn erasure_rs_coef(c: ErasureRS*, r: int32, j: int32) -> uint8 {
   return c->matrix[(int64)r * c->k + j];
 }
 
-/// Computes the m parity shards from the k data shards. shards holds
-/// k + m pointers, each to size bytes; the parity ones are overwritten.
+/// Computes the m parity shards. shards holds k + m pointers, each to size bytes;
+/// the parity ones are overwritten.
 export fn erasure_rs_encode(c: ErasureRS*, shards: uint8**, size: int64) -> int32 {
   return erasure_rs_encode_range(c, shards, 0, size);
 }
@@ -120,8 +109,7 @@ export fn erasure_rs_encode_range(c: ErasureRS*, shards: uint8**, off: int64, n:
   return ERASURE_OK;
 }
 
-/// Checks that the parity shards match the data shards. Returns ERASURE_OK
-/// when they do, ERASURE_E_VERIFY when they do not.
+/// Returns ERASURE_OK when the parity matches the data, else ERASURE_E_VERIFY.
 export fn erasure_rs_verify(c: ErasureRS*, shards: uint8**, size: int64) -> int32 {
   if (c == 0 || shards == 0 || size < 0) { return ERASURE_E_ARG; }
   for i in 0..c->n { if (shards[i] == 0) { return ERASURE_E_ARG; } }
@@ -187,8 +175,6 @@ fn erasure_rs_entry(c: ErasureRS*, present: bool*, data_only: bool) -> ErasureRs
   for i in 0..c->n {
     if (present[i] && ns < k) { srcs[ns] = i; ns = ns + 1; }
   }
-  // Rows of the coding matrix for the chosen shards, then invert: that gives
-  // each data shard in terms of the chosen shards.
   for r in 0..k {
     for j in 0..k { sub[(int64)r * k + j] = c->matrix[(int64)srcs[r] * k + j]; }
   }
@@ -204,7 +190,7 @@ fn erasure_rs_entry(c: ErasureRS*, present: bool*, data_only: bool) -> ErasureRs
     }
     if (!data_only) {
       // A missing parity shard is its matrix row times the decode matrix,
-      // so it too comes straight from the chosen shards in the same pass.
+      // so it comes from the chosen shards in the same pass.
       for p in c->k..c->n {
         if (present[p]) { continue; }
         for j in 0..k {
@@ -266,10 +252,8 @@ fn erasure_rs_rebuild(c: ErasureRS*, shards: uint8**, present: bool*, off: int64
   return ERASURE_OK;
 }
 
-/// Rebuilds every missing shard. present[i] says whether shard i holds good
-/// data; the buffers of the missing ones are overwritten. Every shard
-/// pointer must point at size bytes. Needs at least k present shards
-/// (ERASURE_E_SHARDS otherwise). present is not changed.
+/// Rebuilds every missing shard into its size-byte buffer; present[i] says shard i holds good data.
+/// Returns ERASURE_E_SHARDS with fewer than k present. present is not changed.
 export fn erasure_rs_reconstruct(c: ErasureRS*, shards: uint8**, present: bool*, size: int64) -> int32 {
   return erasure_rs_rebuild(c, shards, present, 0, size, false);
 }
@@ -279,7 +263,7 @@ export fn erasure_rs_reconstruct_data(c: ErasureRS*, shards: uint8**, present: b
   return erasure_rs_rebuild(c, shards, present, 0, size, true);
 }
 
-/// Like erasure_rs_reconstruct, for bytes off..off+n only. Streaming uses it.
+/// Like erasure_rs_reconstruct, for bytes off..off+n only.
 export fn erasure_rs_reconstruct_range(c: ErasureRS*, shards: uint8**, present: bool*, off: int64, n: int64, data_only: bool) -> int32 {
   return erasure_rs_rebuild(c, shards, present, off, n, data_only);
 }
@@ -290,9 +274,8 @@ export fn erasure_shard_size(len: int64, k: int32) -> int64 {
   return (len + (int64)k - 1) / (int64)k;
 }
 
-/// Copies len bytes of data into the k data shards in order, size bytes
-/// each, padding the end with zeros. size must be at least
-/// erasure_shard_size(len, k).
+/// Copies len bytes into the k data shards, size bytes each, zero padded.
+/// size must be at least erasure_shard_size(len, k).
 export fn erasure_split(data: uint8*, len: int64, shards: uint8**, k: int32, size: int64) -> int32 {
   if (shards == 0 || k < 1 || len < 0 || size < erasure_shard_size(len, k)) { return ERASURE_E_ARG; }
   if (len > 0 && data == 0) { return ERASURE_E_ARG; }
@@ -309,8 +292,7 @@ export fn erasure_split(data: uint8*, len: int64, shards: uint8**, k: int32, siz
   return ERASURE_OK;
 }
 
-/// Copies the first len bytes held by the k data shards into out. The
-/// reverse of erasure_split.
+/// Copies the first len bytes held by the k data shards into out.
 export fn erasure_join(shards: uint8**, k: int32, size: int64, out: uint8*, len: int64) -> int32 {
   if (shards == 0 || k < 1 || len < 0 || size < 0 || len > size * (int64)k) { return ERASURE_E_ARG; }
   if (len > 0 && out == 0) { return ERASURE_E_ARG; }

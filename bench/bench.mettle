@@ -1,10 +1,5 @@
-// Benchmark: encode and rebuild speed, for each kernel level.
-//
-//   mbuild bench          # the standard set
-//   mbuild bench K M      # one shape, every kernel level
-//
-// Shards are 1 MiB. Speeds are MB/s of data shards processed (the same
-// measure klauspost/reedsolomon reports), best of five runs, one thread.
+// Encode and rebuild speed per kernel level: `mbuild bench`, or `mbuild bench K M` for one shape.
+// MB/s of data shards, best of five runs, one thread, 1 MiB shards.
 
 import "std/io";
 import "std/mem";

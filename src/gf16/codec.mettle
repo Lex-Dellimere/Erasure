@@ -1,14 +1,4 @@
-// Reed-Solomon over GF(2^16) for wide stripes: k data plus m parity
-// shards with k + m up to 65536. The code is systematic Cauchy Reed-Solomon
-// (Blomer et al., as in Jerasure): parity p, data j has coefficient
-// 1 / ((k + p) xor j). Every square sub-matrix of a Cauchy matrix is
-// invertible, so any k shards rebuild the rest.
-//
-// Rebuild does not invert a k x k matrix. For e lost data shards it takes e
-// surviving parity shards, removes the known data from them, and inverts
-// only the e x e Cauchy block, so the cost grows with the losses, not k^3.
-//
-// Shards hold 16-bit little-endian symbols, so the shard size must be even.
+// Reed-Solomon over GF(2^16) for wide stripes: k + m up to 65536; shard sizes must be even.
 
 import "std/mem";
 import "erasure/core/status";
@@ -170,7 +160,6 @@ fn erasure16_rebuild(c: ErasureRS16*, shards: uint8**, present: bool*, size: int
     for p in 0..c->m {
       if (present[c->k + p] && nu < e) { use[nu] = p; nu = nu + 1; }
     }
-    // The e x e Cauchy block: chosen parity rows, lost data columns.
     var inv: uint16* = (uint16*)malloc((int64)e * e * 2);
     var tmp: uint16* = (uint16*)malloc((int64)e * ERASURE16_CHUNK * 2);
     if (inv == 0 || tmp == 0) { free(inv); free(tmp); free(lost); free(use); return ERASURE_E_MEM; }

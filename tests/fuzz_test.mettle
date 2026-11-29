@@ -1,5 +1,4 @@
-// Random and hostile arguments: every call must return a status code and
-// never crash. Rebuilt shards must always match when the call says OK.
+// Random and hostile arguments must return a status code and never crash.
 import "erasure/erasure";
 import "tutil";
 import "std/mem";

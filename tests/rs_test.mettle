@@ -59,7 +59,6 @@ fn round_trip(k: int32, m: int32, size: int64, kind: int32) {
   set_save(&s);
   var n: int32 = k + m;
   if (n <= 10) {
-    // Every loss pattern with at most m losses.
     var all: int32 = 1 << n;
     for mask in 0..all {
       var lost: int32 = 0;
@@ -89,11 +88,9 @@ fn round_trip(k: int32, m: int32, size: int64, kind: int32) {
     t_ok("data only leaves parity {k}+{m}", untouched);
     set_reset(&s);
   }
-  // Too many losses.
   for i in 0..(m + 1) { set_lose(&s, i); }
   t_eq("too few {k}+{m}", (int64)erasure_rs_reconstruct(&c, s.shards, s.present, size), (int64)ERASURE_E_SHARDS);
   set_reset(&s);
-  // A flipped byte fails verify.
   if (m > 0 && size > 0) {
     var at: int64 = t_below(size);
     s.shards[(int32)t_below((int64)n)][at] ^= 1;
