@@ -1,4 +1,4 @@
-// Status codes. ERASURE_OK is zero and every error is negative.
+// status codes. ERASURE_OK is zero and every error is negative.
 
 export const ERASURE_OK: int32 = 0;
 export const ERASURE_E_ARG: int32 = -1;       // a bad argument (null pointer, bad count, bad size)

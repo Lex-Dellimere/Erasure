@@ -5,7 +5,7 @@ import "std/mem";
 
 fn check_field() {
   erasure_gf8_init();
-  // Values from the Backblaze and klauspost test suites.
+  // values from the Backblaze and klauspost test suites.
   t_eq("mul 3 4", (int64)erasure_gf8_mul(3, 4), 12);
   t_eq("mul 7 7", (int64)erasure_gf8_mul(7, 7), 21);
   t_eq("mul 23 45", (int64)erasure_gf8_mul(23, 45), 41);
@@ -45,7 +45,9 @@ fn check_matrix() {
       }
       t_ok("invert", ok);
     }
-    free(m); free(inv); free(prod);
+    free(m);
+    free(inv);
+    free(prod);
   }
   var s: uint8[4] = [1, 2, 1, 2];
   t_eq("singular", (int64)erasure_gf8_mat_invert(&s[0], 2), (int64)ERASURE_E_ARG);
@@ -72,10 +74,16 @@ fn check_kernels() {
     var p: ErasureGf8Plan;
     t_eq("plan init", (int64)erasure_gf8_plan_init(&p, coef, rows, cols), 0);
     var srcs: uint8** = (uint8**)malloc((int64)cols * 8);
-    for j in 0..cols { srcs[j] = (uint8*)malloc(off + n); t_fill(srcs[j], off + n); }
+    for j in 0..cols {
+      srcs[j] = (uint8*)malloc(off + n);
+      t_fill(srcs[j], off + n);
+    }
     var ref: uint8** = (uint8**)malloc((int64)rows * 8);
     var got: uint8** = (uint8**)malloc((int64)rows * 8);
-    for o in 0..rows { ref[o] = (uint8*)malloc(off + n); got[o] = (uint8*)malloc(off + n); }
+    for o in 0..rows {
+      ref[o] = (uint8*)malloc(off + n);
+      got[o] = (uint8*)malloc(off + n);
+    }
     erasure_simd_set(ERASURE_SIMD_NONE);
     erasure_gf8_plan_apply(&p, srcs, ref, off, n);
     for level in 1..(best + 1) {
@@ -92,8 +100,14 @@ fn check_kernels() {
     for j in 0..cols { s = s ^ erasure_gf8_mul(coef[(int64)o * cols + j], srcs[j][off + i]); }
     t_eq("portable value", (int64)ref[o][off + i], (int64)s);
     for j in 0..cols { free(srcs[j]); }
-    for o2 in 0..rows { free(ref[o2]); free(got[o2]); }
-    free(srcs); free(ref); free(got); free(coef);
+    for o2 in 0..rows {
+      free(ref[o2]);
+      free(got[o2]);
+    }
+    free(srcs);
+    free(ref);
+    free(got);
+    free(coef);
     erasure_gf8_plan_free(&p);
   }
   erasure_simd_set(best);

@@ -27,8 +27,13 @@ fn set_new(n: int32, size: int64) -> Set {
 }
 
 fn set_free(s: Set*) {
-  for i in 0..s->n { free(s->shards[i]); free(s->orig[i]); }
-  free(s->shards); free(s->orig); free(s->present);
+  for i in 0..s->n {
+    free(s->shards[i]);
+    free(s->orig[i]);
+  }
+  free(s->shards);
+  free(s->orig);
+  free(s->present);
 }
 
 fn set_save(s: Set*) { for i in 0..s->n { memcpy(s->orig[i], s->shards[i], s->size); } }
@@ -44,7 +49,10 @@ fn set_restored(s: Set*, upto: int32) -> bool {
 }
 
 fn set_reset(s: Set*) {
-  for i in 0..s->n { memcpy(s->shards[i], s->orig[i], s->size); s->present[i] = true; }
+  for i in 0..s->n {
+    memcpy(s->shards[i], s->orig[i], s->size);
+    s->present[i] = true;
+  }
 }
 
 fn round_trip(k: int32, m: int32, size: int64, kind: int32) {
@@ -78,7 +86,7 @@ fn round_trip(k: int32, m: int32, size: int64, kind: int32) {
       set_reset(&s);
     }
   }
-  // Data only: parity stays as it was (here: lost).
+  // data only: parity stays as it was (here: lost).
   if (m > 1) {
     set_lose(&s, 0);
     set_lose(&s, k);
@@ -89,12 +97,20 @@ fn round_trip(k: int32, m: int32, size: int64, kind: int32) {
     set_reset(&s);
   }
   for i in 0..(m + 1) { set_lose(&s, i); }
-  t_eq("too few {k}+{m}", (int64)erasure_rs_reconstruct(&c, s.shards, s.present, size), (int64)ERASURE_E_SHARDS);
+  t_eq(
+    "too few {k}+{m}",
+    (int64)erasure_rs_reconstruct(&c, s.shards, s.present, size),
+    (int64)ERASURE_E_SHARDS
+  );
   set_reset(&s);
   if (m > 0 && size > 0) {
     var at: int64 = t_below(size);
     s.shards[(int32)t_below((int64)n)][at] ^= 1;
-    t_eq("verify catches {k}+{m}", (int64)erasure_rs_verify(&c, s.shards, size), (int64)ERASURE_E_VERIFY);
+    t_eq(
+      "verify catches {k}+{m}",
+      (int64)erasure_rs_verify(&c, s.shards, size),
+      (int64)ERASURE_E_VERIFY
+    );
     set_reset(&s);
   }
   set_free(&s);
@@ -116,7 +132,9 @@ fn check_split_join() {
   t_eq("split too small", (int64)erasure_split(data, 1001, sh, k, size - 1), (int64)ERASURE_E_ARG);
   t_eq("join too long", (int64)erasure_join(sh, k, size, out, 1002), (int64)ERASURE_E_ARG);
   for j in 0..k { free(sh[j]); }
-  free(sh); free(data); free(out);
+  free(sh);
+  free(data);
+  free(out);
 }
 
 fn check_args() {

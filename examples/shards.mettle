@@ -1,4 +1,5 @@
-// Splits FILE into 6 data and 3 parity shard files, deletes three, rebuilds them and checks the result.
+// splits FILE into 6 data and 3 parity shard files, deletes three, rebuilds them and checks the
+// result.
 
 import "std/io";
 import "std/mem";
@@ -20,8 +21,11 @@ fn main(argc: int32, argv: cstring*) -> int32 {
   }
   var path: string = str_from_cstr(argv[1]);
   var in: cstring = fopen(argv[1], "rb");
-  if (in == 0) { println("cannot open {path}"); return 1; }
-  // Count the bytes first: the split needs the total length.
+  if (in == 0) {
+    println("cannot open {path}");
+    return 1;
+  }
+  // count the bytes first: the split needs the total length.
   var total: int64 = 0;
   var scratch: uint8* = (uint8*)malloc(65536);
   while (true) {
@@ -43,7 +47,12 @@ fn main(argc: int32, argv: cstring*) -> int32 {
     return true;
   };
   var close_all: Fn() -> void = fn() {
-    for i in 0..(K + M) { if (files[i] != 0) { fclose(files[i]); files[i] = 0; } }
+    for i in 0..(K + M) {
+      if (files[i] != 0) {
+        fclose(files[i]);
+        files[i] = 0;
+      }
+    }
   };
   var src: cstring* = (cstring*)malloc(8);
   *src = in;
@@ -58,7 +67,10 @@ fn main(argc: int32, argv: cstring*) -> int32 {
     return 0;
   };
 
-  if (!open_all("wb")) { println("cannot create shard files"); return 1; }
+  if (!open_all("wb")) {
+    println("cannot create shard files");
+    return 1;
+  }
   var rc: int32 = erasure_rs_stream_split(&c, total, read, write, 0);
   close_all();
   fclose(in);
@@ -101,13 +113,24 @@ fn main(argc: int32, argv: cstring*) -> int32 {
   while (same) {
     var na: int64 = fread((cstring)ba, 1, 65536, a);
     var nb: int64 = fread((cstring)bb, 1, 65536, b);
-    if (na != nb) { same = false; break; }
+    if (na != nb) {
+      same = false;
+      break;
+    }
     if (na == 0) { break; }
-    for i in 0..na { if (ba[i] != bb[i]) { same = false; break; } }
+    for i in 0..na {
+      if (ba[i] != bb[i]) {
+        same = false;
+        break;
+      }
+    }
   }
   if (a != 0) { fclose(a); }
   if (b != 0) { fclose(b); }
-  if (same) { println("{path}.out matches {path} ({total} bytes)"); return 0; }
+  if (same) {
+    println("{path}.out matches {path} ({total} bytes)");
+    return 0;
+  }
   println("{path}.out does not match");
   return 1;
 }

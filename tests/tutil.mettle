@@ -1,4 +1,4 @@
-// Shared helpers for the test programs.
+// shared helpers for the test programs.
 
 import "std/io";
 import "std/mem";
@@ -22,9 +22,12 @@ export fn t_eq(name: string, got: int64, want: int64) {
   }
 }
 
-// A small fast PRNG (xorshift64*) so tests are repeatable.
+// a small fast PRNG (xorshift64*) so tests are repeatable.
 var g_rng: uint64 = 88172645463325252;
-export fn t_seed(s: uint64) { g_rng = s; if (g_rng == 0) { g_rng = 1; } }
+export fn t_seed(s: uint64) {
+  g_rng = s;
+  if (g_rng == 0) { g_rng = 1; }
+}
 export fn t_rand() -> uint64 {
   g_rng = g_rng ^ (g_rng >> 12);
   g_rng = g_rng ^ (g_rng << 25);

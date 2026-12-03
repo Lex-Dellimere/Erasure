@@ -1,5 +1,7 @@
-// Parity bytes must match klauspost/reedsolomon v1.14.2 for Vandermonde and WithCauchyMatrix.
-// vectors/klauspost.txt lines: kind k m size parity-hex; data shard j byte i is (j * 31 + i * 7 + (i >> 3)) & 255.
+// parity bytes must match klauspost/reedsolomon v1.14.2 for Vandermonde and WithCauchyMatrix.
+// vectors/klauspost.txt lines: kind k m size parity-hex.
+
+// data shard j byte i is (j * 31 + i * 7 + (i >> 3)) & 255.
 import "erasure/erasure";
 import "tutil";
 import "std/mem";

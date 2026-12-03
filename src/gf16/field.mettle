@@ -1,4 +1,5 @@
-// GF(2^16), polynomial 0x1100B (the w = 16 default of Jerasure and GF-Complete); 16-bit little-endian symbols.
+// GF(2^16), polynomial 0x1100B (the w = 16 default of Jerasure and GF-Complete), 16-bit
+// little-endian symbols.
 
 import "std/mem";
 
@@ -7,7 +8,7 @@ export const ERASURE_GF16_POLY: int32 = 0x1100b;
 var g16_exp: uint16* = 0;    // 2^i for i in 0..131070 (doubled)
 var g16_log: uint16* = 0;    // log of x for x != 0
 
-/// Builds the tables (about 384 KB). Safe to call many times.
+/// builds the tables (about 384 KB). safe to call many times.
 export fn erasure_gf16_init() {
   if (g16_exp != 0) { return; }
   var e: uint16* = (uint16*)malloc(131072 * 2);
@@ -40,7 +41,7 @@ export fn erasure_gf16_inv(a: uint16) -> uint16 {
 
 export fn erasure_gf16_exp(n: int32) -> uint16 { return g16_exp[n % 65535]; }
 
-/// Fills lo[256] and hi[256] so that c * x = lo[x & 255] ^ hi[x >> 8].
+/// fills lo[256] and hi[256] so that c * x = lo[x & 255] ^ hi[x >> 8].
 export fn erasure_gf16_tables(c: uint16, lo: uint16*, hi: uint16*) {
   var base: uint16[16];
   var v: int32 = (int32)c;
@@ -62,7 +63,14 @@ export fn erasure_gf16_tables(c: uint16, lo: uint16*, hi: uint16*) {
 
 /// dst ^= c * src (or dst = c * src when set is true), over n symbols.
 /// tab holds 512 uint16 of scratch space.
-export fn erasure_gf16_mul_add(dst: uint16*, src: uint16*, n: int64, c: uint16, tab: uint16*, set: bool) {
+export fn erasure_gf16_mul_add(
+  dst: uint16*,
+  src: uint16*,
+  n: int64,
+  c: uint16,
+  tab: uint16*,
+  set: bool
+) {
   if (c == 0) {
     if (set) { for i in 0..n { dst[i] = 0; } }
     return;

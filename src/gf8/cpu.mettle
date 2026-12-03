@@ -1,4 +1,4 @@
-// Picks the fastest multiply kernel this CPU and OS support.
+// picks the fastest multiply kernel this CPU and OS support.
 
 export const ERASURE_SIMD_NONE: int32 = 0;   // portable table lookups
 export const ERASURE_SIMD_AVX2: int32 = 1;   // AVX2 split tables (PSHUFB)
@@ -11,7 +11,7 @@ var g_use: int32 = -1;
 var g_regs: int64[4];
 
 fn erasure_cpu_detect() -> int32 {
-  // The asm writes through a pointer, not into {local} operands: release
+  // the asm writes through a pointer, not into {local} operands: release
   // builds of Mettle 0.18 drop values written to locals by asm.
   var r: int64* = &g_regs[0];
   asm {
@@ -58,8 +58,8 @@ export fn erasure_simd_level() -> int32 {
   return g_use;
 }
 
-/// Caps the kernel level; levels above what the CPU supports are lowered.
-/// Returns the level in use. For tests and benchmarks.
+/// caps the kernel level, and levels above what the CPU supports are lowered.
+/// returns the level in use. for tests and benchmarks.
 export fn erasure_simd_set(level: int32) -> int32 {
   var best: int32 = erasure_simd_best();
   var v: int32 = level;

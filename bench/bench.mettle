@@ -1,4 +1,4 @@
-// Encode and rebuild speed per kernel level: `mbuild bench`, or `mbuild bench K M` for one shape.
+// encode and rebuild speed per kernel level: `mbuild bench`, or `mbuild bench K M` for one shape.
 // MB/s of data shards, best of five runs, one thread, 1 MiB shards.
 
 import "std/io";
@@ -45,7 +45,9 @@ fn run(k: int32, m: int32, level: int32) {
     if (e > best_e) { best_e = e; }
     if (d > best_r) { best_r = d; }
   }
-  println("{erasure_simd_name(level)}  {k}+{m}  encode {best_e} MB/s  rebuild {m} lost {best_r} MB/s");
+  println(
+    "{erasure_simd_name(level)}  {k}+{m}  encode {best_e} MB/s  rebuild {m} lost {best_r} MB/s"
+  );
   for i in 0..n { free(sh[i]); }
   free(sh);
   free(present);
@@ -69,7 +71,9 @@ fn run16(k: int32, m: int32) {
   var t1: int64 = bench_time_us();
   erasure_rs16_reconstruct_data(&c, sh, present, size);
   var t2: int64 = bench_time_us();
-  println("gf16      {k}+{m}  encode {mbps((int64)k * size, t1 - t0)} MB/s  rebuild {m} lost {mbps((int64)k * size, t2 - t1)} MB/s");
+  println(
+    "gf16      {k}+{m}  encode {mbps((int64)k * size, t1 - t0)} MB/s  rebuild {m} lost {mbps((int64)k * size, t2 - t1)} MB/s"
+  );
   for i in 0..n { free(sh[i]); }
   free(sh);
   free(present);

@@ -1,4 +1,4 @@
-// Streaming encode, verify, rebuild, split and join over in-memory shards with short reads.
+// streaming encode, verify, rebuild, split and join over in-memory shards with short reads.
 import "erasure/erasure";
 import "tutil";
 import "std/mem";
@@ -29,7 +29,10 @@ fn mem_new(n: int32, size: int64, whole: int64) -> Mem* {
 }
 
 fn mem_rewind(m: Mem*) {
-  for i in 0..m->n { m->rpos[i] = 0; m->wpos[i] = 0; }
+  for i in 0..m->n {
+    m->rpos[i] = 0;
+    m->wpos[i] = 0;
+  }
   m->rwhole = 0;
   m->wlen = 0;
 }
@@ -89,8 +92,14 @@ fn main() -> int32 {
 
   var present: bool* = (bool*)malloc(8);
   for i in 0..8 { present[i] = true; }
-  present[1] = false; present[4] = false; present[6] = false;
-  for b in 0..size { m->bufs[1][b] = 0; m->bufs[4][b] = 0; m->bufs[6][b] = 0; }
+  present[1] = false;
+  present[4] = false;
+  present[6] = false;
+  for b in 0..size {
+    m->bufs[1][b] = 0;
+    m->bufs[4][b] = 0;
+    m->bufs[6][b] = 0;
+  }
   mem_rewind(m);
   t_eq("rebuild", (int64)erasure_rs_stream_reconstruct(&c, present, read, write, chunk, false), 0);
   same = true;
@@ -106,8 +115,14 @@ fn main() -> int32 {
   mem_rewind(m);
   t_eq("verify bad", (int64)erasure_rs_stream_verify(&c, read, chunk), (int64)ERASURE_E_VERIFY);
   present[0] = false;
-  t_eq("too few", (int64)erasure_rs_stream_reconstruct(&c, present, read, write, chunk, false), (int64)ERASURE_E_SHARDS);
-  var failw: Fn(int32, uint8*, int64) -> int32 = fn(s: int32, buf: uint8*, n: int64) -> int32 { return 1; };
+  t_eq(
+    "too few",
+    (int64)erasure_rs_stream_reconstruct(&c, present, read, write, chunk, false),
+    (int64)ERASURE_E_SHARDS
+  );
+  var failw: Fn(int32, uint8*, int64) -> int32 = fn(s: int32, buf: uint8*, n: int64) -> int32 {
+    return 1;
+  };
   mem_rewind(m);
   t_eq("write error", (int64)erasure_rs_stream_encode(&c, read, failw, chunk), (int64)ERASURE_E_IO);
   erasure_rs_free(&c);

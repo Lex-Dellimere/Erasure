@@ -1,5 +1,5 @@
-// A plan multiplies source shards by a fixed coefficient matrix, with each kernel's tables built once:
-//   out[o][i] = sum over j of coef[o][j] * src[j][i]
+// a plan multiplies source shards by a fixed coefficient matrix with each kernel's tables built
+// once: out[o][i] = sum over j of coef[o][j] * src[j][i]
 
 import "std/mem";
 import "erasure/core/status";
@@ -16,11 +16,11 @@ export struct ErasureGf8Plan {
   aff8: uint8*;     // GFNI matrices (8 bytes) for AVX-512, grouped by 4 outputs
 }
 
-// Bytes of input handled per pass over all output groups, so the sources
+// bytes of input handled per pass over all output groups, so the sources
 // stay in cache when there are more than 4 outputs.
 const ERASURE_CHUNK: int64 = 16384;
 
-// Above this many sources the AVX2 kernel is used even when GFNI exists.
+// above this many sources the AVX2 kernel is used even when GFNI exists.
 const ERASURE_GFNI_MAX_COLS: int32 = 16;
 
 var g_mask: uint8* = 0;
@@ -34,7 +34,7 @@ fn erasure_plan_mask() -> uint8* {
   return g_mask;
 }
 
-// The 8x8 bit matrix that multiplies a byte by c, in the layout
+// the 8x8 bit matrix that multiplies a byte by c, in the layout
 // GF2P8AFFINEQB wants: byte 7 - i of the qword holds output bit i.
 fn erasure_gfni_matrix(c: uint8) -> uint64 {
   var q: uint64 = 0;
@@ -49,9 +49,14 @@ fn erasure_gfni_matrix(c: uint8) -> uint64 {
   return q;
 }
 
-/// Sets up p for a rows x cols coefficient matrix (copied). Returns
-/// ERASURE_OK or ERASURE_E_MEM. Free it with erasure_gf8_plan_free.
-export fn erasure_gf8_plan_init(p: ErasureGf8Plan*, coef: uint8*, rows: int32, cols: int32) -> int32 {
+/// sets up p for a rows x cols coefficient matrix (copied). returns
+/// ERASURE_OK or ERASURE_E_MEM. free it with erasure_gf8_plan_free.
+export fn erasure_gf8_plan_init(
+  p: ErasureGf8Plan*,
+  coef: uint8*,
+  rows: int32,
+  cols: int32
+) -> int32 {
   erasure_gf8_init();
   p->rows = rows;
   p->cols = cols;
@@ -134,7 +139,17 @@ fn erasure_plan_scalar(p: ErasureGf8Plan*, srcs: uint8**, dsts: uint8**, off: in
   }
 }
 
-fn erasure_plan_kernel(level: int32, gs: int32, t: uint8*, srcs: uint8**, k: int64, d: uint8**, off: int64, n: int64, mask: uint8*) {
+fn erasure_plan_kernel(
+  level: int32,
+  gs: int32,
+  t: uint8*,
+  srcs: uint8**,
+  k: int64,
+  d: uint8**,
+  off: int64,
+  n: int64,
+  mask: uint8*
+) {
   if (level == ERASURE_SIMD_AVX512) {
     switch (gs) {
       case 1: { erasure_k_gfni512_1(t, srcs, k, d, off, n, mask); }
@@ -161,9 +176,16 @@ fn erasure_plan_kernel(level: int32, gs: int32, t: uint8*, srcs: uint8**, k: int
   }
 }
 
-// Runs the kernel for one level over bytes off..off+n (n a multiple of
+// runs the kernel for one level over bytes off..off+n (n a multiple of
 // the kernel width), in blocks of ERASURE_CHUNK and groups of 4 outputs.
-fn erasure_plan_vec(p: ErasureGf8Plan*, level: int32, srcs: uint8**, dsts: uint8**, off: int64, n: int64) {
+fn erasure_plan_vec(
+  p: ErasureGf8Plan*,
+  level: int32,
+  srcs: uint8**,
+  dsts: uint8**,
+  off: int64,
+  n: int64
+) {
   var mask: uint8* = erasure_plan_mask();
   var k: int64 = (int64)p->cols;
   var pos: int64 = 0;
@@ -184,10 +206,15 @@ fn erasure_plan_vec(p: ErasureGf8Plan*, level: int32, srcs: uint8**, dsts: uint8
   }
 }
 
-/// Computes bytes off..off+n of every output from the same bytes of every
-/// source. srcs has cols pointers and dsts has rows pointers. An output
-/// must not be one of the sources.
-export fn erasure_gf8_plan_apply(p: ErasureGf8Plan*, srcs: uint8**, dsts: uint8**, off: int64, n: int64) {
+/// computes bytes off..off+n of every output from the same bytes of every source. srcs has cols
+/// pointers, dsts has rows, and no output may be one of the sources.
+export fn erasure_gf8_plan_apply(
+  p: ErasureGf8Plan*,
+  srcs: uint8**,
+  dsts: uint8**,
+  off: int64,
+  n: int64
+) {
   if (n <= 0 || p->rows == 0) { return; }
   var level: int32 = erasure_simd_level();
   var done: int64 = 0;
@@ -197,7 +224,7 @@ export fn erasure_gf8_plan_apply(p: ErasureGf8Plan*, srcs: uint8**, dsts: uint8*
     done = n512;
     level = ERASURE_SIMD_GFNI;
   }
-  // GFNI wins with few sources; with many, the AVX2 kernel measured faster
+  // GFNI wins with few sources. with many, the AVX2 kernel measured faster
   // (see `mbuild bench K M`), so use it there.
   if (level == ERASURE_SIMD_GFNI && p->cols > ERASURE_GFNI_MAX_COLS) { level = ERASURE_SIMD_AVX2; }
   if (p->cols > 0 && level != ERASURE_SIMD_NONE) {

@@ -1,4 +1,5 @@
-// GF(2^8), polynomial 0x11D, generator 2: the field of ISA-L, klauspost/reedsolomon, Backblaze and Jerasure.
+// GF(2^8), polynomial 0x11D, generator 2: the field of ISA-L, klauspost/reedsolomon, Backblaze and
+// Jerasure.
 
 import "std/mem";
 
@@ -10,7 +11,7 @@ var g_mul: uint8* = 0;       // g_mul[a * 256 + b] = a * b (64 KB)
 var g_inv: uint8[256];
 var g_ready: bool = false;
 
-/// Builds the tables. Safe to call many times; every codec calls it.
+/// builds the tables. safe to call many times, and every codec calls it.
 export fn erasure_gf8_init() {
   if (g_ready) { return; }
   var x: int32 = 1;
@@ -42,10 +43,10 @@ export fn erasure_gf8_mul(a: uint8, b: uint8) -> uint8 {
   return g_exp[(int32)g_log[a] + (int32)g_log[b]];
 }
 
-/// 1 / a. The inverse of 0 is given as 0.
+/// 1 / a. the inverse of 0 is given as 0.
 export fn erasure_gf8_inv(a: uint8) -> uint8 { return g_inv[a]; }
 
-/// a / b. Division by 0 gives 0.
+/// a / b. division by 0 gives 0.
 export fn erasure_gf8_div(a: uint8, b: uint8) -> uint8 {
   if (a == 0 || b == 0) { return 0; }
   return g_exp[(int32)g_log[a] + 255 - (int32)g_log[b]];
@@ -58,5 +59,5 @@ export fn erasure_gf8_pow(a: uint8, n: int32) -> uint8 {
   return g_exp[((int32)g_log[a] * n) % 255];
 }
 
-/// The row of the multiply table for c: row[b] = c * b.
+/// the row of the multiply table for c: row[b] = c * b.
 export fn erasure_gf8_mul_row(c: uint8) -> uint8* { return g_mul + (int64)c * 256; }

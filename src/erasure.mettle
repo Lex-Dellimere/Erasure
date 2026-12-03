@@ -1,4 +1,4 @@
-// Re-exports every erasure module. Exported names start with erasure_, Erasure or ERASURE_.
+// re-exports every erasure module. exported names start with erasure_, Erasure or ERASURE_.
 
 import "erasure/core/status";
 import "erasure/gf8/field";

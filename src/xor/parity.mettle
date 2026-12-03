@@ -1,4 +1,4 @@
-// XOR parity: k data shards and one parity shard, as in RAID 5. Any one lost shard can be rebuilt.
+// XOR parity: k data shards and one parity shard, as in RAID 5. any one lost shard can be rebuilt.
 
 import "erasure/core/status";
 
@@ -18,7 +18,7 @@ fn erasure_xor_copy(dst: uint8*, src: uint8*, n: int64) {
   for i in (w << 3)..n { dst[i] = src[i]; }
 }
 
-/// Writes the XOR of shards[0..k) into shards[k]. Each shard is size bytes.
+/// writes the XOR of shards[0..k) into shards[k]. each shard is size bytes.
 export fn erasure_xor_encode(shards: uint8**, k: int32, size: int64) -> int32 {
   if (shards == 0 || k < 1 || size < 0) { return ERASURE_E_ARG; }
   for i in 0..(k + 1) { if (shards[i] == 0) { return ERASURE_E_ARG; } }
@@ -40,7 +40,7 @@ export fn erasure_xor_verify(shards: uint8**, k: int32, size: int64) -> int32 {
   return ERASURE_OK;
 }
 
-/// Rebuilds shard lost (0..k, where k is the parity shard) from the others.
+/// rebuilds shard lost (0..k, where k is the parity shard) from the others.
 export fn erasure_xor_rebuild(shards: uint8**, k: int32, size: int64, lost: int32) -> int32 {
   if (shards == 0 || k < 1 || size < 0 || lost < 0 || lost > k) { return ERASURE_E_ARG; }
   for i in 0..(k + 1) { if (shards[i] == 0) { return ERASURE_E_ARG; } }

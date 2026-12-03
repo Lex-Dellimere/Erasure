@@ -1,10 +1,19 @@
-// x86-64 vector kernels: AVX2 split-table multiply (as in ISA-L), AVX2 + GFNI and AVX-512 + GFNI affine multiply.
-// Table entry j * g + o for source j and output o in a group of g outputs: AVX2 64 bytes (low-nibble table twice,
-// then high-nibble table twice), GFNI 32 bytes (the 8x8 bit matrix four times), AVX-512 8 bytes (matrix once, broadcast).
-// The Mettle assembler lacks these instructions: the db bytes were made with GNU as from the mnemonic beside them.
+// x86-64 vector kernels: AVX2 split-table (as in ISA-L), AVX2 + GFNI and AVX-512 + GFNI multiply.
+// the Mettle assembler lacks these, so the db bytes were made with GNU as from the mnemonic.
+
+// table entry j * g + o holds source j, output o of g: AVX2 64 bytes (low then high nibble table,
+// each twice), GFNI 32 bytes (the 8x8 bit matrix four times), AVX-512 8 bytes (matrix once).
 
 // n is a multiple of 32.
-export fn erasure_k_avx2_1(tbls: uint8*, srcs: uint8**, k: int64, dsts: uint8**, off: int64, n: int64, mask: uint8*) {
+export fn erasure_k_avx2_1(
+  tbls: uint8*,
+  srcs: uint8**,
+  k: int64,
+  dsts: uint8**,
+  off: int64,
+  n: int64,
+  mask: uint8*
+) {
   asm {
     mov r8, {tbls}
     mov r9, {srcs}
@@ -47,7 +56,15 @@ export fn erasure_k_avx2_1(tbls: uint8*, srcs: uint8**, k: int64, dsts: uint8**,
 }
 
 // n is a multiple of 32.
-export fn erasure_k_avx2_2(tbls: uint8*, srcs: uint8**, k: int64, dsts: uint8**, off: int64, n: int64, mask: uint8*) {
+export fn erasure_k_avx2_2(
+  tbls: uint8*,
+  srcs: uint8**,
+  k: int64,
+  dsts: uint8**,
+  off: int64,
+  n: int64,
+  mask: uint8*
+) {
   asm {
     mov r8, {tbls}
     mov r9, {srcs}
@@ -99,7 +116,15 @@ export fn erasure_k_avx2_2(tbls: uint8*, srcs: uint8**, k: int64, dsts: uint8**,
 }
 
 // n is a multiple of 32.
-export fn erasure_k_avx2_3(tbls: uint8*, srcs: uint8**, k: int64, dsts: uint8**, off: int64, n: int64, mask: uint8*) {
+export fn erasure_k_avx2_3(
+  tbls: uint8*,
+  srcs: uint8**,
+  k: int64,
+  dsts: uint8**,
+  off: int64,
+  n: int64,
+  mask: uint8*
+) {
   asm {
     mov r8, {tbls}
     mov r9, {srcs}
@@ -160,7 +185,15 @@ export fn erasure_k_avx2_3(tbls: uint8*, srcs: uint8**, k: int64, dsts: uint8**,
 }
 
 // n is a multiple of 32.
-export fn erasure_k_avx2_4(tbls: uint8*, srcs: uint8**, k: int64, dsts: uint8**, off: int64, n: int64, mask: uint8*) {
+export fn erasure_k_avx2_4(
+  tbls: uint8*,
+  srcs: uint8**,
+  k: int64,
+  dsts: uint8**,
+  off: int64,
+  n: int64,
+  mask: uint8*
+) {
   asm {
     mov r8, {tbls}
     mov r9, {srcs}
@@ -230,7 +263,15 @@ export fn erasure_k_avx2_4(tbls: uint8*, srcs: uint8**, k: int64, dsts: uint8**,
 }
 
 // n is a multiple of 32.
-export fn erasure_k_gfni_1(tbls: uint8*, srcs: uint8**, k: int64, dsts: uint8**, off: int64, n: int64, mask: uint8*) {
+export fn erasure_k_gfni_1(
+  tbls: uint8*,
+  srcs: uint8**,
+  k: int64,
+  dsts: uint8**,
+  off: int64,
+  n: int64,
+  mask: uint8*
+) {
   asm {
     mov r8, {tbls}
     mov r9, {srcs}
@@ -264,7 +305,15 @@ export fn erasure_k_gfni_1(tbls: uint8*, srcs: uint8**, k: int64, dsts: uint8**,
 }
 
 // n is a multiple of 32.
-export fn erasure_k_gfni_2(tbls: uint8*, srcs: uint8**, k: int64, dsts: uint8**, off: int64, n: int64, mask: uint8*) {
+export fn erasure_k_gfni_2(
+  tbls: uint8*,
+  srcs: uint8**,
+  k: int64,
+  dsts: uint8**,
+  off: int64,
+  n: int64,
+  mask: uint8*
+) {
   asm {
     mov r8, {tbls}
     mov r9, {srcs}
@@ -303,7 +352,15 @@ export fn erasure_k_gfni_2(tbls: uint8*, srcs: uint8**, k: int64, dsts: uint8**,
 }
 
 // n is a multiple of 32.
-export fn erasure_k_gfni_3(tbls: uint8*, srcs: uint8**, k: int64, dsts: uint8**, off: int64, n: int64, mask: uint8*) {
+export fn erasure_k_gfni_3(
+  tbls: uint8*,
+  srcs: uint8**,
+  k: int64,
+  dsts: uint8**,
+  off: int64,
+  n: int64,
+  mask: uint8*
+) {
   asm {
     mov r8, {tbls}
     mov r9, {srcs}
@@ -347,7 +404,15 @@ export fn erasure_k_gfni_3(tbls: uint8*, srcs: uint8**, k: int64, dsts: uint8**,
 }
 
 // n is a multiple of 32.
-export fn erasure_k_gfni_4(tbls: uint8*, srcs: uint8**, k: int64, dsts: uint8**, off: int64, n: int64, mask: uint8*) {
+export fn erasure_k_gfni_4(
+  tbls: uint8*,
+  srcs: uint8**,
+  k: int64,
+  dsts: uint8**,
+  off: int64,
+  n: int64,
+  mask: uint8*
+) {
   asm {
     mov r8, {tbls}
     mov r9, {srcs}
@@ -396,7 +461,15 @@ export fn erasure_k_gfni_4(tbls: uint8*, srcs: uint8**, k: int64, dsts: uint8**,
 }
 
 // n is a multiple of 128.
-export fn erasure_k_gfni512_1(tbls: uint8*, srcs: uint8**, k: int64, dsts: uint8**, off: int64, n: int64, mask: uint8*) {
+export fn erasure_k_gfni512_1(
+  tbls: uint8*,
+  srcs: uint8**,
+  k: int64,
+  dsts: uint8**,
+  off: int64,
+  n: int64,
+  mask: uint8*
+) {
   asm {
     mov r8, {tbls}
     mov r9, {srcs}
@@ -436,7 +509,15 @@ export fn erasure_k_gfni512_1(tbls: uint8*, srcs: uint8**, k: int64, dsts: uint8
 }
 
 // n is a multiple of 128.
-export fn erasure_k_gfni512_2(tbls: uint8*, srcs: uint8**, k: int64, dsts: uint8**, off: int64, n: int64, mask: uint8*) {
+export fn erasure_k_gfni512_2(
+  tbls: uint8*,
+  srcs: uint8**,
+  k: int64,
+  dsts: uint8**,
+  off: int64,
+  n: int64,
+  mask: uint8*
+) {
   asm {
     mov r8, {tbls}
     mov r9, {srcs}
@@ -486,7 +567,15 @@ export fn erasure_k_gfni512_2(tbls: uint8*, srcs: uint8**, k: int64, dsts: uint8
 }
 
 // n is a multiple of 128.
-export fn erasure_k_gfni512_3(tbls: uint8*, srcs: uint8**, k: int64, dsts: uint8**, off: int64, n: int64, mask: uint8*) {
+export fn erasure_k_gfni512_3(
+  tbls: uint8*,
+  srcs: uint8**,
+  k: int64,
+  dsts: uint8**,
+  off: int64,
+  n: int64,
+  mask: uint8*
+) {
   asm {
     mov r8, {tbls}
     mov r9, {srcs}
@@ -546,7 +635,15 @@ export fn erasure_k_gfni512_3(tbls: uint8*, srcs: uint8**, k: int64, dsts: uint8
 }
 
 // n is a multiple of 128.
-export fn erasure_k_gfni512_4(tbls: uint8*, srcs: uint8**, k: int64, dsts: uint8**, off: int64, n: int64, mask: uint8*) {
+export fn erasure_k_gfni512_4(
+  tbls: uint8*,
+  srcs: uint8**,
+  k: int64,
+  dsts: uint8**,
+  off: int64,
+  n: int64,
+  mask: uint8*
+) {
   asm {
     mov r8, {tbls}
     mov r9, {srcs}
